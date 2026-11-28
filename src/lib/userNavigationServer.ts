@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import { applyRoleNavigationRules } from './departmentNavigation';
 import { NAV_ITEMS, NavOverride, NavScopeType, resolveNavVisibility } from './userNavigation';
 
 export async function effectiveUserNav(db: any, uid: string) {
@@ -12,5 +13,5 @@ export async function effectiveUserNav(db: any, uid: string) {
   const records = scopeIds.length ? await db.collection('user_nav_settings').find({ $or: scopeIds.map(([scopeType, scopeId]) => ({ scopeType, scopeId })) }).toArray() : [];
   const overrides: NavOverride[] = records.map((record: any) => ({ scopeType: record.scopeType, scopeId: record.scopeId, items: record.items || [] }));
   const resolution = resolveNavVisibility(NAV_ITEMS.map(item => item.path), overrides, Object.fromEntries(scopeIds) as Partial<Record<NavScopeType, string>>);
-  return { ...resolution, overrides, user };
+  return { ...resolution, items: applyRoleNavigationRules(user.role, resolution.items), overrides, user };
 }

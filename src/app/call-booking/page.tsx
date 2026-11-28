@@ -14,8 +14,12 @@ import {
   Loader2,
   ClipboardList,
   RefreshCw,
+  Maximize2,
+  Minimize2,
+  CalendarCheck,
+  ArrowRightLeft,
 } from 'lucide-react';
-import { Machine, RepairTicket, RepairUrgency } from '@/types/cmms';
+import { FloorLine, PPMFrequency, Machine, RepairTicket, RepairUrgency } from '@/types/cmms';
 import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
 import { matchesUnit } from '@/lib/constants/units';
@@ -99,6 +103,7 @@ function OpenCallBookingContent() {
   const [activeTab, setActiveTab] = useState<'BOOK' | 'LIST'>('BOOK');
   const [ticketStatusFilter, setTicketStatusFilter] = useState<'ALL' | 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED'>('ALL');
   const [ticketSearch, setTicketSearch] = useState('');
+  const [isFullScreen, setIsFullScreen] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -125,12 +130,42 @@ function OpenCallBookingContent() {
     void loadCallBookingData();
   }, [loadCallBookingData]);
 
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullScreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  const toggleFullScreen = useCallback(async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        setIsFullScreen(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFullScreen(false);
+      }
+    } catch {
+      setIsFullScreen((prev) => !prev);
+    }
+  }, []);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
   const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null);
   const [faultType, setFaultType] = useState(MACHINE_FAULTS[0]);
   const [urgency, setUrgency] = useState<RepairUrgency>('CRITICAL');
   const [selectedMechanic, setSelectedMechanic] = useState('');
+  const [callAction, setCallAction] = useState<'BREAKDOWN' | 'PPM' | 'RELOCATE'>('BREAKDOWN');
+  const [ppmTask, setPpmTask] = useState('Routine Preventative Maintenance & Lubrication');
+  const [ppmFrequency, setPpmFrequency] = useState<PPMFrequency>('Monthly');
+  const [ppmPerformedBy, setPpmPerformedBy] = useState('');
+  const [ppmNotes, setPpmNotes] = useState('');
+  const [targetLine, setTargetLine] = useState<FloorLine>('Line 01');
+  const [targetStation, setTargetStation] = useState('');
+  const [relocateReason, setRelocateReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastTicketId, setLastTicketId] = useState('');
 
@@ -182,6 +217,8 @@ function OpenCallBookingContent() {
     setSearchQuery(m.id);
     setShowResults(false);
     setLastTicketId('');
+    setTargetLine(m.currentLine || 'Line 01');
+    setTargetStation(m.stationNo || '');
   }, []);
 
   const clearSelection = useCallback(() => {
@@ -215,11 +252,55 @@ function OpenCallBookingContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMachine) {
-      showToast('Select a machine before booking a call.', 'warning');
+      showToast('Select a machine first.', 'warning');
       return;
     }
     setIsSubmitting(true);
     try {
+      if (callAction === 'PPM') {
+        const query = new URLSearchParams({ company: companySlug, id: selectedMachine.id });
+        const res = await fetch(`/api/public/scan?${query}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'ppm',
+            task: ppmTask,
+            frequency: ppmFrequency,
+            performedBy: ppmPerformedBy.trim() || user?.name || 'Open Call Desk',
+            notes: ppmNotes,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to record PPM.');
+        showToast(`PPM recorded for ${selectedMachine.id}!`, 'success');
+        setPpmNotes('');
+        setSelectedMachine(null);
+        setSearchQuery('');
+        return;
+      }
+
+      if (callAction === 'RELOCATE') {
+        const query = new URLSearchParams({ company: companySlug, id: selectedMachine.id });
+        const res = await fetch(`/api/public/scan?${query}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            targetLine,
+            station: targetStation,
+            reason: relocateReason,
+            movedBy: user?.name || 'Open Call Desk',
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to relocate unit.');
+        showToast(`Machine ${selectedMachine.id} relocated to ${targetLine}!`, 'success');
+        setMachines((prev) => prev.map((m) => (m.id === selectedMachine.id ? { ...m, currentLine: targetLine, stationNo: targetStation || m.stationNo } : m)));
+        setRelocateReason('');
+        setSelectedMachine(null);
+        setSearchQuery('');
+        return;
+      }
+
       const res = await fetch(`/api/public/call-booking?company=${encodeURIComponent(companySlug)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -257,8 +338,8 @@ function OpenCallBookingContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 py-8 px-4">
-      <div className="max-w-3xl mx-auto space-y-5">
+    <div className={`min-h-screen bg-slate-100 ${isFullScreen ? 'p-4 sm:p-6' : 'py-8 px-4'}`}>
+      <div className={`${isFullScreen ? 'w-full max-w-none' : 'max-w-3xl mx-auto'} space-y-5`}>
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -324,6 +405,20 @@ function OpenCallBookingContent() {
                 }`}>
                   {openTicketCount} open
                 </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void toggleFullScreen()}
+                aria-pressed={isFullScreen}
+                title={isFullScreen ? 'Exit full screen' : 'Open full screen'}
+                className={`flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold border transition cursor-pointer shrink-0 ${
+                  isFullScreen
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {isFullScreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{isFullScreen ? 'Exit Full Screen' : 'Full Screen'}</span>
               </button>
             </div>
 
@@ -415,114 +510,43 @@ function OpenCallBookingContent() {
               )}
             </div>
 
-            {/* Section 2: Fault Details */}
-            <div className="p-5 border-b border-slate-100">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-6 h-6 rounded-lg bg-rose-100 flex items-center justify-center">
-                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                </div>
-                <h2 className="text-sm font-bold text-slate-900">2. Fault Details</h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Fault Category *
-                  </label>
-                  <select
-                    value={faultType}
-                    onChange={(e) => setFaultType(e.target.value)}
-                    required
-                    className="w-full px-3 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-rose-500 font-semibold text-slate-800 cursor-pointer"
-                  >
-                    {faultOptions.map((f) => (
-                      <option key={f} value={f}>{f}</option>
-                    ))}
-                    <option value="Mechanical Malfunction / Operational Fault">
-                      Other / General Mechanical Fault
-                    </option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
-                    Severity *
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setUrgency('CRITICAL')}
-                      className={`flex items-center justify-center p-2.5 rounded-xl border-2 text-xs font-bold cursor-pointer transition ${
-                        urgency === 'CRITICAL'
-                          ? 'border-rose-500 bg-rose-50 text-rose-700 ring-1 ring-rose-500'
-                          : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
-                      }`}
-                    >
-                      🔴 CRITICAL
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setUrgency('WARNING')}
-                      className={`flex items-center justify-center p-2.5 rounded-xl border-2 text-xs font-bold cursor-pointer transition ${
-                        urgency === 'WARNING'
-                          ? 'border-amber-500 bg-amber-50 text-amber-700 ring-1 ring-amber-500'
-                          : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
-                      }`}
-                    >
-                      🟡 WARNING
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Section 3: Assign Mechanic */}
-            <div className="p-5 border-b border-slate-100">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-6 h-6 rounded-lg bg-emerald-100 flex items-center justify-center">
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600" />
-                </div>
-                <h2 className="text-sm font-bold text-slate-900">3. Assign Mechanic</h2>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full ml-auto">
-                  {availableMechanics.length} available
-                </span>
-              </div>
-              <select
-                value={selectedMechanic}
-                onChange={(e) => setSelectedMechanic(e.target.value)}
-                className="w-full px-3 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-semibold text-slate-800 cursor-pointer"
-              >
-                <option value="">-- Select Technician (All Units) --</option>
-                {Object.entries(groupedMechanics).map(([unitGroup, techs]) => (
-                  <optgroup key={unitGroup} label={`📍 ${unitGroup}`}>
-                    {techs.map((m: any) => (
-                      <option key={m.uid || m.id || m.name} value={m.name}>
-                        {m.name} ({m.role || 'Mechanic'}) • {m.unit || unitGroup}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-              <p className="text-[10px] text-slate-400 mt-1.5">
-                Leave blank to broadcast to the open Mechanic Queue, or select a mechanic to assign directly.
-              </p>
-            </div>
-
-            {/* Submit */}
-            <div className="p-5 bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <Clock className="w-3.5 h-3.5" />
-                <span>
-                  Company: <strong className="text-slate-700">{companySlug.toUpperCase()}</strong>
-                </span>
-              </div>
+            {/* 3 Stacked Action Buttons (per sketch: Machine Details -> Breakdown/Line Changes, PPM, Unit Relocate) */}
+            <div className="p-5 space-y-2.5">
               <button
-                type="submit"
-                disabled={isSubmitting || !selectedMachine}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                type="button"
+                onClick={() => setCallAction('BREAKDOWN')}
+                className={`w-full py-3 px-4 rounded-xl border-2 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  callAction === 'BREAKDOWN'
+                    ? 'border-rose-600 bg-rose-600 text-white shadow-sm'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
               >
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Phone className="w-4 h-4" />}
-                <span>{isSubmitting ? 'Booking...' : 'Book Service Call'}</span>
+                <AlertTriangle className="w-4 h-4" />
+                <span>Breakdown / Line Changes</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCallAction('PPM')}
+                className={`w-full py-3 px-4 rounded-xl border-2 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  callAction === 'PPM'
+                    ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <CalendarCheck className="w-4 h-4" />
+                <span>PPM</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCallAction('RELOCATE')}
+                className={`w-full py-3 px-4 rounded-xl border-2 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer ${
+                  callAction === 'RELOCATE'
+                    ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <ArrowRightLeft className="w-4 h-4" />
+                <span>Unit Relocate</span>
               </button>
             </div>
           </form>

@@ -345,10 +345,10 @@ export function Navbar() {
           icon: LayoutGrid,
         },
         {
-          label: 'Process In-Charges',
-          href: '/dashboard/mechanic-roster',
-          icon: Activity,
-          badge: activeInChargesCount > 0 ? activeInChargesCount : null,
+          label: currentRole === 'ADMIN' || currentRole === 'HEAD_MECHANIC_MANAGER' ? 'Unit Relocation Requests' : 'Process In-Charges',
+          href: currentRole === 'ADMIN' || currentRole === 'HEAD_MECHANIC_MANAGER' ? '/dashboard/relocation-requests' : '/dashboard/mechanic-roster',
+          icon: currentRole === 'ADMIN' || currentRole === 'HEAD_MECHANIC_MANAGER' ? ClipboardList : Activity,
+          badge: currentRole !== 'ADMIN' && currentRole !== 'HEAD_MECHANIC_MANAGER' && activeInChargesCount > 0 ? activeInChargesCount : null,
           badgeColor: 'bg-slate-100 text-slate-700',
         },
         {

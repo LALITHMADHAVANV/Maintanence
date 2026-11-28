@@ -148,6 +148,7 @@ export interface Machine {
   specs?: string; // e.g. "12ft x 6ft Laminated Surface", "360° Swivel with Lumbar Support", "120W 6500K Day White"
   previousLine?: FloorLine; // Location where asset was held before
   previousStation?: string; // Station where asset was held before
+  previousUnit?: string;
   lastMovedAt?: string; // ISO date of last relocation
   lastMovedReason?: string;
   lastMovedBy?: string;
@@ -156,10 +157,33 @@ export interface Machine {
     fromStation: string;
     toLine: FloorLine;
     toStation: string;
+    fromUnit?: string;
+    toUnit?: string;
     movedAt: string;
     movedBy?: string;
     reason?: string;
   }[];
+}
+
+export interface UnitRelocationRequest {
+  id: string;
+  machineId: string;
+  machineName: string;
+  machineType?: string;
+  zone?: string;
+  currentUnit: string;
+  targetUnit: string;
+  currentLine: FloorLine;
+  currentStationNo: string;
+  machineLastMovedAt?: string;
+  reason: string;
+  requestedAt: string;
+  requestedBy: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewedAt?: string;
+  reviewedBy?: string;
+  company?: string;
+  companySlug?: string;
 }
 
 export interface AssetLogEntry {

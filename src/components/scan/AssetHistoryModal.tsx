@@ -182,10 +182,10 @@ export function AssetHistoryModal({
             </div>
             <div className="bg-white/5 border border-white/10 p-2.5 rounded-xl">
               <span className="text-[10px] text-slate-300 uppercase tracking-wider block font-semibold">
-                Line Movements
+                Location Transfers
               </span>
               <span className="text-lg font-mono font-bold text-indigo-300">
-                {relocations.length + (machine.previousLine ? 1 : 0)} Transfers
+                {relocations.length + (machine.previousLine || machine.previousUnit ? 1 : 0)} Transfers
               </span>
             </div>
           </div>
@@ -443,10 +443,10 @@ export function AssetHistoryModal({
           {activeTab === 'RELOCATIONS' && (
             <div className="space-y-4 animate-in fade-in duration-100">
               <div className="text-xs text-slate-500 pb-1">
-                Complete historical record of machine relocations, line balancing transfers, and station changes:
+                Complete historical record of unit transfers, line balancing transfers, and station changes:
               </div>
 
-              {relocations.length === 0 && !machine.previousLine ? (
+              {relocations.length === 0 && !machine.previousLine && !machine.previousUnit ? (
                 <div className="p-10 bg-slate-50 rounded-2xl border border-slate-200 text-center space-y-2">
                   <MapPin className="w-10 h-10 text-slate-400 mx-auto" />
                   <h4 className="text-sm font-bold text-slate-800">
@@ -458,12 +458,12 @@ export function AssetHistoryModal({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {machine.previousLine && (
+                  {(machine.previousLine || machine.previousUnit) && (
                     <div className="p-4 bg-indigo-50/70 rounded-2xl border border-indigo-200 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
                           <ArrowRightLeft className="w-4 h-4 text-indigo-600" />
-                          <span>Latest Floor Transfer</span>
+                          <span>Latest Asset Transfer</span>
                         </span>
                         {machine.lastMovedAt && (
                           <span className="text-[10px] font-mono text-slate-500">
@@ -476,13 +476,21 @@ export function AssetHistoryModal({
                         )}
                       </div>
                       <div className="text-xs text-slate-800 flex items-center gap-2">
-                        <span className="font-semibold text-slate-600">
-                          {machine.previousLine} ({machine.previousStation || 'Station'})
-                        </span>
-                        <span className="text-indigo-600 font-bold">➜</span>
-                        <span className="font-bold text-emerald-700">
-                          {formatAssetLocation(machine)}
-                        </span>
+                        {machine.previousUnit ? (
+                          <>
+                            <span className="font-semibold text-slate-600">{machine.previousUnit} · {machine.currentLine}</span>
+                            <span className="text-indigo-600 font-bold">➜</span>
+                            <span className="font-bold text-emerald-700">{machine.unit || 'UNIT - 1'} · {machine.currentLine}</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-slate-600">
+                              {machine.previousLine} ({machine.previousStation || 'Station'})
+                            </span>
+                            <span className="text-indigo-600 font-bold">➜</span>
+                            <span className="font-bold text-emerald-700">{formatAssetLocation(machine)}</span>
+                          </>
+                        )}
                       </div>
                       {machine.lastMovedReason && (
                         <p className="text-[11px] text-slate-600">
@@ -508,9 +516,9 @@ export function AssetHistoryModal({
                         </span>
                       </div>
                       <div className="text-slate-800 font-medium flex items-center gap-2">
-                        <span>{rel.fromLine} ({rel.fromStation})</span>
+                        <span>{rel.fromUnit ? `${rel.fromUnit} · ${rel.fromLine}` : `${rel.fromLine} (${rel.fromStation})`}</span>
                         <span className="text-indigo-600 font-bold">➜</span>
-                        <span className="font-bold text-emerald-700">{rel.toLine} ({rel.toStation})</span>
+                        <span className="font-bold text-emerald-700">{rel.toUnit ? `${rel.toUnit} · ${rel.toLine}` : `${rel.toLine} (${rel.toStation})`}</span>
                       </div>
                       {rel.reason && (
                         <p className="text-[11px] text-slate-600">
