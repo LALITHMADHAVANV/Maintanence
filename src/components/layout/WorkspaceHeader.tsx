@@ -102,6 +102,7 @@ const titles: Record<string, string> = {
   dashboard: 'Plant overview', 'asset-types': 'Equipment fleet', 'lease-assets': 'Lease assets', machines: 'Equipment',
   calendar: 'Team overview', inventory: 'Spare parts',
   'ppm-scheduler': 'Preventive maintenance', 'mechanic-roster': 'Maintenance team',
+  'relocation-requests': 'Unit Relocation Requests',
   history: 'T&A', 'asset-log': 'Asset log', messages: 'Notifications',
   settings: 'Settings', kpi: 'Performance', 'floor-tracker': 'Factory floor',
 };

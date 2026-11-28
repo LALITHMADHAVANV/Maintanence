@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { apiFetch } from '@/lib/services/cmmsService';
-import { departmentNavigationChanged } from '@/lib/departmentNavigation';
+import { applyRoleNavigationRules, departmentNavigationChanged } from '@/lib/departmentNavigation';
 import { getUserScopedUnit } from '@/lib/constants/units';
 import { reportDay } from '@/lib/dailyTicketReport';
 
@@ -70,7 +70,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
         }
         const { navigation } = await response.json();
         if (!request.signal.aborted) setMenu({ accountKey, paths: Array.isArray(navigation)
-          ? [...new Set(navigation.map((path: string) => path === '/dashboard/active-tna' ? '/dashboard/history' : path))]
+          ? applyRoleNavigationRules(user?.role, [...new Set(navigation.map((path: string) => path === '/dashboard/active-tna' ? '/dashboard/history' : path))])
           : null });
       } catch {
         if (!request.signal.aborted) setMenu({ accountKey, paths: null });
@@ -84,7 +84,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener(departmentNavigationChanged, refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [accountKey]);
+  }, [accountKey, user?.role]);
   const [isNavHidden, setIsNavHidden] = useState<boolean>(false);
   const [isMobileOpen, setIsMobileOpen] = useState<boolean>(false);
 

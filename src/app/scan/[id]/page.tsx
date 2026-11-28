@@ -17,10 +17,10 @@ import {
   ShieldCheck,
   History,
   UserCheck,
+  CalendarCheck,
 } from 'lucide-react';
-import { Machine, FloorLine, RepairTicket, RepairUrgency } from '@/types/cmms';
+import { Machine, FloorLine, RepairUrgency, PPMSchedule } from '@/types/cmms';
 import {
-  apiFetch,
   createBreakdownTicket,
   relocateMachine,
   subscribeRepairs,
@@ -29,10 +29,27 @@ import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
 import { AssetHistoryModal } from '@/components/scan/AssetHistoryModal';
 import { formatAssetLocation } from '@/lib/formatters';
-import { matchesUnit } from '@/lib/constants/units';
-import { isTechnicalRole } from '@/lib/constants/roles';
+import { FACTORY_UNITS, matchesUnit } from '@/lib/constants/units';
 import { canonicalCompanySlug } from '@/lib/companyIdentity';
 import { LoadingWaveMark, PageLoadingIndicator } from '@/components/layout/PageLoadingIndicator';
+import { MONTHLY_PPM_ACTIVITIES } from '@/lib/ppmChecklist';
+
+type ScanTechnician = {
+  name: string;
+  role?: string;
+  unit?: string;
+};
+
+function indiaMonthKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === 'year')?.value;
+  const month = parts.find((part) => part.type === 'month')?.value;
+  return `${year}-${month}`;
+}
 
 function MobileScanContent() {
   const { user, isLoading } = useAuth();
@@ -53,9 +70,10 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const { user, role } = useAuth();
 
   const [machine, setMachine] = useState<Machine | null>(null);
-  const [lastRepair, setLastRepair] = useState<RepairTicket | null>(null);
+  const [ppmList, setPpmList] = useState<PPMSchedule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'report' | 'relocate'>('report');
+  const [activeTab, setActiveTab] = useState<'home' | 'report' | 'ppm' | 'relocate'>('home');
+  const [reportAction, setReportAction] = useState<'breakdown' | 'line-change'>('breakdown');
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [assetHistoryCount, setAssetHistoryCount] = useState<number>(0);
 
@@ -65,7 +83,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const [guestTicketId, setGuestTicketId] = useState('');
   const [faultNotes, setFaultNotes] = useState('');
   const [selectedMechanic, setSelectedMechanic] = useState('');
-  const [registeredTechs, setRegisteredTechs] = useState<any[]>([]);
+  const [registeredTechs, setRegisteredTechs] = useState<ScanTechnician[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [loadError, setLoadError] = useState('');
   const draftKey = `scan-breakdown:${companySlug}:${machineId}`;
@@ -86,22 +104,29 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const [targetLine, setTargetLine] = useState<FloorLine>('Line 01');
   const [targetStation, setTargetStation] = useState('');
   const [relocateReason, setRelocateReason] = useState('');
+  const [targetUnit, setTargetUnit] = useState('');
+  const [unitRelocationRequestId, setUnitRelocationRequestId] = useState('');
 
-  // Fetch registered mechanics / technicians
-  useEffect(() => {
-    if (!user) return;
-    apiFetch('/api/users')
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.users && Array.isArray(data.users)) {
-          const techs = data.users.filter((u: any) =>
-            isTechnicalRole(u.role) && u.status !== 'INACTIVE'
-          );
-          setRegisteredTechs(techs);
-        }
-      })
-      .catch(() => {});
-  }, [user]);
+  // Preventive Maintenance Form
+  const [ppmPerformedBy, setPpmPerformedBy] = useState('');
+  const [ppmNotes, setPpmNotes] = useState('');
+  const [checkedPpmActivities, setCheckedPpmActivities] = useState<string[]>([]);
+  const [isLoadingPpmSchedule, setIsLoadingPpmSchedule] = useState(false);
+  const activePpmSchedule = ppmList.find((schedule) => schedule.status !== 'COMPLETED') || null;
+  const completedThisMonth = ppmList.find((schedule) => {
+    if (schedule.status !== 'COMPLETED' || !schedule.completedAt) return false;
+    const completedAt = new Date(schedule.completedAt);
+    return indiaMonthKey(completedAt) === indiaMonthKey(new Date());
+  });
+  const currentMonthLabel = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+  const currentPpmChecklist: readonly string[] = activePpmSchedule?.frequency === '6-Month'
+    ? [...MONTHLY_PPM_ACTIVITIES, 'Oil Service']
+    : MONTHLY_PPM_ACTIVITIES;
+  const isPpmChecklistComplete = currentPpmChecklist.every((activity) => checkedPpmActivities.includes(activity));
 
   // Show all registered technicians across all units (prioritizing machine's unit first)
   const availableMechanics = useMemo(() => {
@@ -118,8 +143,8 @@ function ScanContent({ companySlug }: { companySlug: string }) {
 
   // Group technicians by unit for organized dropdown display
   const groupedMechanics = useMemo(() => {
-    const groups: Record<string, any[]> = {};
-    availableMechanics.forEach((m: any) => {
+    const groups: Record<string, ScanTechnician[]> = {};
+    availableMechanics.forEach((m) => {
       const u = m.unit || 'All Units';
       if (!groups[u]) groups[u] = [];
       groups[u].push(m);
@@ -131,7 +156,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
     const controller = new AbortController();
     setIsLoading(true);
     setMachine(null);
-    setLastRepair(null);
+    setRegisteredTechs([]);
     setLoadError('');
     if (!companySlug) {
       setLoadError('This QR code is missing its company. Sign in to your company workspace and scan again.');
@@ -149,9 +174,17 @@ function ScanContent({ companySlug }: { companySlug: string }) {
         if (!data.data) throw new Error('The server returned no asset details. Please try again.');
         if (controller.signal.aborted) return;
         setMachine(data.data);
-        if (data.lastRepair) setLastRepair(data.lastRepair);
+        setRegisteredTechs(Array.isArray(data.technicians) ? data.technicians : []);
+        if (Array.isArray(data.ppmSchedules)) {
+          setPpmList(data.ppmSchedules);
+        }
         setTargetLine(data.data.currentLine);
         setTargetStation(data.data.stationNo);
+        const sourceUnit = data.data.unit || 'UNIT - 1';
+        const destinationUnit = FACTORY_UNITS.find((unit) =>
+          unit.id !== 'All Units' && !matchesUnit(sourceUnit, unit.id)
+        );
+        setTargetUnit(destinationUnit?.id || '');
       })
       .catch((error) => {
         if (!controller.signal.aborted) setLoadError(error.message || 'Unable to load asset. Please try again.');
@@ -169,7 +202,6 @@ function ScanContent({ companySlug }: { companySlug: string }) {
       );
       machineRepairs.sort((a, b) => new Date(b.reportedAt || 0).getTime() - new Date(a.reportedAt || 0).getTime());
       setAssetHistoryCount(machineRepairs.length);
-      if (machineRepairs[0]) setLastRepair(machineRepairs[0]);
     });
   }, [machine?.id, machineId, user]);
 
@@ -220,12 +252,13 @@ function ScanContent({ companySlug }: { companySlug: string }) {
         attendedBy: selectedMechanic.trim() || null,
         assignedBy: user?.name || 'Floor Dispatch',
       });
+      setGuestTicketId(ticketId);
 
       showToast(
         selectedMechanic
           ? `Breakdown #${ticketId} dispatched and assigned to ${selectedMechanic} (${machine.unit || 'Floor'})!`
           : `Breakdown #${ticketId} broadcasted to Mechanic Queue for ${machine.id}!`,
-        selectedMechanic ? 'success' : 'error'
+        'success'
       );
       setFaultNotes('');
       setSelectedMechanic('');
@@ -242,6 +275,71 @@ function ScanContent({ companySlug }: { companySlug: string }) {
       console.error(err);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handlePpmSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!machine) return;
+    if (!activePpmSchedule) {
+      showToast('No active PPM schedule is available for this asset.', 'warning');
+      return;
+    }
+    if (!isPpmChecklistComplete) {
+      showToast('Complete every checklist item before signing off this PPM.', 'warning');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const query = new URLSearchParams({ company: companySlug, id: machine.id });
+      const response = await fetch(`/api/public/scan?${query}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'ppm',
+          scheduleId: activePpmSchedule.id,
+          task: activePpmSchedule.task,
+          frequency: activePpmSchedule.frequency,
+          performedBy: ppmPerformedBy.trim() || user?.name || 'QR Floor Technician',
+          notes: [
+            `${currentMonthLabel} checklist completed:`,
+            ...currentPpmChecklist.map((activity) => `- ${activity}`),
+            ppmNotes.trim() ? `Technician notes: ${ppmNotes.trim()}` : '',
+          ].filter(Boolean).join('\n'),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Failed to record preventive maintenance');
+      if (result.ppm) {
+        setPpmList((prev) => {
+          const exists = prev.some((p) => p.id === result.ppm.id);
+          return exists ? prev.map((p) => (p.id === result.ppm.id ? result.ppm : p)) : [result.ppm, ...prev];
+        });
+      }
+      setCheckedPpmActivities([]);
+      setPpmNotes('');
+      showToast(`Preventive Maintenance recorded for ${machine.id}!`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to record preventive maintenance', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenPpmPage = async () => {
+    setActiveTab('ppm');
+    setIsLoadingPpmSchedule(true);
+    try {
+      const query = new URLSearchParams({ company: companySlug, id: machineId });
+      const response = await fetch(`/api/public/scan?${query}`, { cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to load the PPM schedule.');
+      if (!Array.isArray(result.ppmSchedules)) throw new Error('The server returned no PPM schedule data.');
+      setPpmList(result.ppmSchedules);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Unable to load the PPM schedule.', 'error');
+    } finally {
+      setIsLoadingPpmSchedule(false);
     }
   };
 
@@ -285,6 +383,35 @@ function ScanContent({ companySlug }: { companySlug: string }) {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to relocate machine', 'error');
       console.error(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleUnitRelocationRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!machine) return;
+    setIsSubmitting(true);
+
+    try {
+      const query = new URLSearchParams({ company: companySlug, id: machine.id });
+      const response = await fetch(`/api/public/scan?${query}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'unit-relocation-request',
+          targetUnit,
+          reason: relocateReason,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Failed to submit unit relocation request.');
+      if (typeof result.requestId !== 'string') throw new Error('The server did not return a relocation request ID.');
+      setUnitRelocationRequestId(result.requestId);
+      setRelocateReason('');
+      showToast('Unit relocation request sent for approval.', 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to submit unit relocation request.', 'error');
     } finally {
       setIsSubmitting(false);
     }
@@ -438,333 +565,395 @@ function ScanContent({ companySlug }: { companySlug: string }) {
           )}
         </div>
 
-        {/* Latest repair shown directly from the scanned asset QR */}
-        <section className="border-b border-slate-200 bg-white p-4 sm:p-5" aria-labelledby="qr-repair-title">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
-              <Wrench className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 id="qr-repair-title" className="text-sm font-bold text-slate-900">Last repair history</h2>
-              <p className="text-[11px] text-slate-500">Most recent repair record linked to {machine.id}</p>
-            </div>
-          </div>
-          {lastRepair ? (
-            <article className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-bold text-slate-900">{lastRepair.faultCategory || 'Repair work order'}</h3>
-                  <p className="mt-1 text-[11px] text-slate-600">{lastRepair.faultDetails || 'No issue details recorded.'}</p>
-                </div>
-                <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                  {lastRepair.status?.replaceAll('_', ' ') || 'RECORDED'}
-                </span>
-              </div>
-              <div className="mt-2 grid grid-cols-1 gap-2 border-t border-slate-200 pt-2 text-[11px] sm:grid-cols-2">
-                <div>
-                  <span className="text-slate-500">Repaired by</span>
-                  <p className="font-semibold text-slate-800">{lastRepair.attendedBy || 'Not recorded'}</p>
-                </div>
-                <div>
-                  <span className="text-slate-500">Repair date</span>
-                  <p className="font-semibold text-slate-800">{lastRepair.completedAt || lastRepair.resolvedAt || lastRepair.reportedAt ? new Date(lastRepair.completedAt || lastRepair.resolvedAt || lastRepair.reportedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : 'Not recorded'}</p>
-                </div>
-                {lastRepair.actionTaken && <div className="sm:col-span-2"><span className="text-slate-500">Work performed</span><p className="font-semibold text-slate-800">{lastRepair.actionTaken}</p></div>}
-              </div>
-            </article>
-          ) : (
-            <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">No repair history is recorded for this asset.</p>
-          )}
-        </section>
-
-        {/* Action Tabs: Report vs Relocate */}
-        <div className="flex border-b border-slate-200 text-xs font-bold bg-slate-50">
+        {/* Action Buttons: Breakdown / Line Changes | PPM | Unit Relocate */}
+        <div className="flex flex-col gap-2.5 p-4 border-b border-slate-200 text-xs font-bold bg-slate-50">
           <button
             type="button"
             onClick={() => setActiveTab('report')}
-            className={`flex-1 py-3.5 text-center border-b-2 transition flex items-center justify-center gap-2 cursor-pointer ${
+            className={`w-full py-3 px-4 rounded-xl border-2 transition flex items-center justify-center gap-2 cursor-pointer ${
               activeTab === 'report'
-                ? 'border-rose-600 text-rose-700 bg-rose-50/60 font-extrabold'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                ? 'border-rose-600 text-white bg-rose-600 font-extrabold shadow-sm'
+                : 'border-slate-200 text-slate-700 bg-white hover:bg-slate-100'
             }`}
           >
-            <AlertTriangle className="w-4 h-4 text-rose-600" />
-            <span>1. Report Breakdown</span>
+            <AlertTriangle className={`w-4 h-4 shrink-0 ${activeTab === 'report' ? 'text-white' : 'text-rose-600'}`} />
+            <span>Breakdown / Line Changes</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleOpenPpmPage()}
+            className={`w-full py-3 px-4 rounded-xl border-2 transition flex items-center justify-center gap-2 cursor-pointer ${
+              activeTab === 'ppm'
+                ? 'border-emerald-600 text-white bg-emerald-600 font-extrabold shadow-sm'
+                : 'border-slate-200 text-slate-700 bg-white hover:bg-slate-100'
+            }`}
+          >
+            <CalendarCheck className={`w-4 h-4 shrink-0 ${activeTab === 'ppm' ? 'text-white' : 'text-emerald-600'}`} />
+            <span>PPM</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('relocate')}
-            className={`flex-1 py-3.5 text-center border-b-2 transition flex items-center justify-center gap-2 cursor-pointer ${
+            className={`w-full py-3 px-4 rounded-xl border-2 transition flex items-center justify-center gap-2 cursor-pointer ${
               activeTab === 'relocate'
-                ? 'border-indigo-600 text-indigo-700 bg-indigo-50/60 font-extrabold'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                ? 'border-indigo-600 text-white bg-indigo-600 font-extrabold shadow-sm'
+                : 'border-slate-200 text-slate-700 bg-white hover:bg-slate-100'
             }`}
           >
-            <ArrowRightLeft className="w-4 h-4 text-indigo-600" />
-            <span>2. Relocate Asset</span>
+            <ArrowRightLeft className={`w-4 h-4 shrink-0 ${activeTab === 'relocate' ? 'text-white' : 'text-indigo-600'}`} />
+            <span>Unit Relocate</span>
           </button>
         </div>
 
-        {/* Form Body */}
-        <div className="p-6">
-          {!user && <p className="mb-4 text-xs text-slate-600">Submit the breakdown directly to the mechanic queue.</p>}
-          {activeTab === 'report' ? (
-            <form onSubmit={handleBreakdownSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Specific Asset Defect / Breakdown *
-                </label>
-                <select
-                  value={faultType}
-                  onChange={(e) => setFaultType(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 text-slate-800 outline-none font-medium focus:bg-white transition"
+        {activeTab === 'report' && (
+          <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-50">
+            <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4 sm:p-6">
+              <header className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100"
+                  aria-label="Back to scanned asset"
                 >
-                  {machine.category === 'TABLE' ? (
-                    <>
-                      <option value="Table Surface Damaged / Laminate Chipped">
-                        Table Surface Damaged / Laminate Chipped
-                      </option>
-                      <option value="Levelling Bolt Loose / Table Wobble">
-                        Levelling Bolt Loose / Table Wobble
-                      </option>
-                      <option value="Ruler / Measurement Tape Decal Peeling">
-                        Ruler / Measurement Tape Decal Peeling
-                      </option>
-                      <option value="Air-Flotation Blower Inoperative / Duct Clogged">
-                        Air-Flotation Blower Inoperative / Duct Clogged
-                      </option>
-                      <option value="Table Leg Structural Weld / Bolt Cracked">
-                        Table Leg Structural Weld / Bolt Cracked
-                      </option>
-                    </>
-                  ) : machine.category === 'CHAIR' ? (
-                    <>
-                      <option value="Pneumatic Gas Cylinder Sinking / Pressure Loss">
-                        Pneumatic Gas Cylinder Sinking / Pressure Loss
-                      </option>
-                      <option value="Castor Wheel Broken / Thread Jammed">
-                        Castor Wheel Broken / Thread Jammed
-                      </option>
-                      <option value="Lumbar Support / Backrest Tilt Broken">
-                        Lumbar Support / Backrest Tilt Broken
-                      </option>
-                      <option value="Seat Base Foam Cracked / Loose Mounting">
-                        Seat Base Foam Cracked / Loose Mounting
-                      </option>
-                    </>
-                  ) : machine.category === 'UTILITY' || machine.category === 'LIGHT' || machine.category === 'FAN' ? (
-                    <>
-                      <option value="High-Bay / Task Light Flickering or Dead Ballast">
-                        High-Bay / Task Light Flickering or Dead Ballast
-                      </option>
-                      <option value="Light Tube Broken / Low Lumens">
-                        Light Tube Broken / Low Lumens
-                      </option>
-                      <option value="Industrial Fan Motor Bearing Noise / Blade Vibration">
-                        Industrial Fan Motor Bearing Noise / Blade Vibration
-                      </option>
-                      <option value="Steam Boiler Heating Element / Pressure Valve Drop">
-                        Steam Boiler Heating Element / Pressure Valve Drop
-                      </option>
-                      <option value="Compressor Pneumatic Pressure Drop / Air Hose Leak">
-                        Compressor Pneumatic Pressure Drop / Air Hose Leak
-                      </option>
-                      <option value="Fire Station Inspection Overdue / Gauge Low">
-                        Fire Station Inspection Overdue / Gauge Low
-                      </option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="Skipping Stitches / Looper Timing Misalignment">
-                        Skipping Stitches / Looper Timing Misalignment
-                      </option>
-                      <option value="Frequent Needle Breakage">
-                        Frequent Needle Breakage (Deflection / Feed clash)
-                      </option>
-                      <option value="Thread Tension / Puckering">
-                        Thread Tension / Seam Puckering (Birdnesting)
-                      </option>
-                      <option value="Motor Error / E-07 Controller">
-                        Motor Error / Direct-Drive Controller E-07
-                      </option>
-                      <option value="Oil Reservoir Leakage">
-                        Oil Reservoir Leakage / Siphon Failure
-                      </option>
-                      <option value="Bobbin Winder / Cutter Jam">
-                        Under-bed Thread Trimmer (UTT) / Cutter Jam
-                      </option>
-                      <option value="Severe Noise & Vibration">
-                        Severe Noise &amp; Bearing Vibration
-                      </option>
-                    </>
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-base font-extrabold text-slate-900">
+                    {reportAction === 'breakdown' ? 'Book Breakdown Call' : 'Line Relocation'}
+                  </h1>
+                  <p className="truncate text-xs text-slate-500">{machine.id} · {machine.brand} {machine.model}</p>
+                </div>
+              </header>
+
+              <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-label="QR asset action">
+
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1.5" role="tablist" aria-label="Breakdown and line change actions">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={reportAction === 'breakdown'}
+                  onClick={() => setReportAction('breakdown')}
+                  className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-bold transition ${reportAction === 'breakdown' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}`}
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                  Book Breakdown
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={reportAction === 'line-change'}
+                  onClick={() => setReportAction('line-change')}
+                  className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-bold transition ${reportAction === 'line-change' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}`}
+                >
+                  <ArrowRightLeft className="h-4 w-4" />
+                  Line Relocate
+                </button>
+              </div>
+
+              {reportAction === 'breakdown' ? (
+                <form onSubmit={handleBreakdownSubmit} className="space-y-4">
+                  {guestTicketId && (
+                    <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900" role="status">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>Breakdown call <strong>{guestTicketId}</strong> booked successfully.</span>
+                    </div>
                   )}
-                </select>
-              </div>
 
-              {/* Mechanic Selection Dropdown across All Units */}
-              {user && <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                    <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Assign To Technician (All Units) *</span>
-                  </label>
-                  <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">
-                    {availableMechanics.length} available
-                  </span>
-                </div>
-                <div className="relative">
-                  <select
-                    value={selectedMechanic}
-                    onChange={(e) => setSelectedMechanic(e.target.value)}
-                    required
-                    className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-slate-800 outline-none font-semibold focus:bg-white transition cursor-pointer"
-                  >
-                    <option value="">-- Select Technician (All Units) --</option>
-                    {Object.entries(groupedMechanics).map(([unitGroup, techs]) => (
-                      <optgroup key={unitGroup} label={`📍 ${unitGroup}`}>
-                        {techs.map((m: any) => (
-                          <option key={m.uid || m.id || m.name} value={m.name}>
-                            {m.name} ({m.role || 'Mechanic'}) • {m.unit || unitGroup}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Issue will automatically appear on this technician&apos;s workbench and login dashboard.
-                </p>
-              </div>}
+                  <div className="space-y-1">
+                    <label htmlFor="qr-fault-type" className="block text-xs font-semibold text-slate-700">Fault or defect *</label>
+                    <select id="qr-fault-type" value={faultType} onChange={(e) => setFaultType(e.target.value)} required className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-rose-500">
+                      <option value="Skipping Stitches / Looper Timing Misalignment">Skipping Stitches / Looper Timing Misalignment</option>
+                      <option value="Frequent Needle Breakage (Deflection / Feed clash)">Frequent Needle Breakage (Deflection / Feed clash)</option>
+                      <option value="Thread Tension / Seam Puckering (Birdnesting)">Thread Tension / Seam Puckering (Birdnesting)</option>
+                      <option value="Motor / Direct-Drive Controller Error Code">Motor / Direct-Drive Controller Error Code</option>
+                      <option value="Oil Reservoir Leakage / Siphon Failure">Oil Reservoir Leakage / Siphon Failure</option>
+                      <option value="Under-bed Thread Trimmer (UTT) / Cutter Jam">Under-bed Thread Trimmer (UTT) / Cutter Jam</option>
+                      <option value="Severe Head Noise & Bearing Vibration">Severe Head Noise &amp; Bearing Vibration</option>
+                      <option value="Other">Other / Describe in notes</option>
+                    </select>
+                  </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Severity / Line Impact *
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <label
-                    className={`flex items-center p-3 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                      urgency === 'CRITICAL'
-                        ? 'border-rose-500 bg-rose-50 text-rose-700 ring-2 ring-rose-500'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="urgency"
-                      checked={urgency === 'CRITICAL'}
-                      onChange={() => setUrgency('CRITICAL')}
-                      className="mr-2 text-rose-600"
-                    />
-                    <span>Critical (Line Stopped)</span>
-                  </label>
-                  <label
-                    className={`flex items-center p-3 rounded-xl border text-xs font-bold cursor-pointer transition ${
-                      urgency === 'WARNING'
-                        ? 'border-amber-500 bg-amber-50 text-amber-700 ring-2 ring-amber-500'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="urgency"
-                      checked={urgency === 'WARNING'}
-                      onChange={() => setUrgency('WARNING')}
-                      className="mr-2 text-amber-600"
-                    />
-                    <span>Warning (Quality Defect)</span>
-                  </label>
-                </div>
-              </div>
+                  <fieldset className="space-y-2">
+                    <legend className="text-xs font-semibold text-slate-700">Severity / production impact *</legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-xs font-bold ${urgency === 'CRITICAL' ? 'border-rose-400 bg-rose-50 text-rose-800 ring-1 ring-rose-300' : 'border-slate-200 bg-white text-slate-700'}`}>
+                        <input type="radio" name="qr-breakdown-urgency" checked={urgency === 'CRITICAL'} onChange={() => setUrgency('CRITICAL')} />
+                        Critical - line stopped
+                      </label>
+                      <label className={`flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-xs font-bold ${urgency === 'WARNING' ? 'border-amber-400 bg-amber-50 text-amber-800 ring-1 ring-amber-300' : 'border-slate-200 bg-white text-slate-700'}`}>
+                        <input type="radio" name="qr-breakdown-urgency" checked={urgency === 'WARNING'} onChange={() => setUrgency('WARNING')} />
+                        Warning - still running
+                      </label>
+                    </div>
+                  </fieldset>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Floor Notes for Attending Mechanic
-                </label>
-                <textarea
-                  value={faultNotes}
-                  maxLength={1000}
-                  onChange={(e) => setFaultNotes(e.target.value)}
-                  rows={3}
-                  placeholder="e.g. Breaking needle on heavy seam crossover on pocket attachment..."
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 text-slate-800 outline-none focus:bg-white transition"
-                />
-              </div>
+                  <div className="space-y-1">
+                    <label htmlFor="qr-breakdown-notes" className="block text-xs font-semibold text-slate-700">Issue details</label>
+                    <textarea id="qr-breakdown-notes" value={faultNotes} onChange={(e) => setFaultNotes(e.target.value)} maxLength={1000} rows={3} placeholder="Describe the issue, when it started, and any relevant details..." className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-rose-500" />
+                  </div>
 
-              {guestTicketId && <p role="status" className="break-all rounded-xl bg-emerald-50 p-3 text-xs text-emerald-800">Report sent to the mechanic queue. Ticket {guestTicketId}</p>}
-              <button
-                type="submit"
-                disabled={isSubmitting || Boolean(guestTicketId)}
-                className="w-full py-3 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-600/25 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <Radio className="w-4 h-4" />
-                <span>{isSubmitting ? 'Submitting…' : 'Report Breakdown'}</span>
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleRelocateSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Move To Target Line / Area *
-                </label>
-                <select
-                  value={targetLine}
-                  onChange={(e) => setTargetLine(e.target.value as FloorLine)}
-                  required
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-slate-800 outline-none font-medium focus:bg-white transition"
+                  <div className="space-y-1">
+                    <label htmlFor="qr-assign-technician" className="block text-xs font-semibold text-slate-700">Assign technician (optional)</label>
+                    <select id="qr-assign-technician" value={selectedMechanic} onChange={(e) => setSelectedMechanic(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-rose-500">
+                      <option value="">Send to mechanic queue</option>
+                      {Object.entries(groupedMechanics).map(([unitGroup, techs]) => (
+                        <optgroup key={unitGroup} label={unitGroup}>
+                          {techs.map((technician, index) => (
+                            <option key={`${technician.name}-${index}`} value={technician.name}>
+                              {technician.name} ({technician.role || 'Mechanic'}) · {technician.unit || unitGroup}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    {availableMechanics.length === 0 && (
+                      <p className="text-[11px] text-slate-500">No active technicians found; this report will go to the mechanic queue.</p>
+                    )}
+                  </div>
+
+                  <button type="submit" disabled={isSubmitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60">
+                    <Wrench className="h-4 w-4" />
+                    {isSubmitting ? 'Booking breakdown...' : 'Book Breakdown Call'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleRelocateSubmit} className="space-y-4">
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900">
+                    Current location: <strong>{machine.currentLine} · {machine.stationNo || 'Station not set'}</strong>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="qr-target-line" className="block text-xs font-semibold text-slate-700">Destination line *</label>
+                    <select id="qr-target-line" value={targetLine} onChange={(e) => setTargetLine(e.target.value as FloorLine)} required className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500">
+                      {Array.from({ length: 8 }, (_, index) => `Line ${String(index + 1).padStart(2, '0')}`).map((line) => <option key={line} value={line}>{line}</option>)}
+                      <option value="Buffer Workshop">Buffer Workshop</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="qr-target-station" className="block text-xs font-semibold text-slate-700">Destination station *</label>
+                    <input id="qr-target-station" type="text" value={targetStation} onChange={(e) => setTargetStation(e.target.value)} maxLength={80} required placeholder="e.g. Station 04" className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500" />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="qr-line-change-reason" className="block text-xs font-semibold text-slate-700">Reason for line change</label>
+                    <textarea id="qr-line-change-reason" value={relocateReason} onChange={(e) => setRelocateReason(e.target.value)} maxLength={300} rows={3} placeholder="Enter the reason for moving this asset..." className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500" />
+                  </div>
+
+                  <button type="submit" disabled={isSubmitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+                    <ArrowRightLeft className="h-4 w-4" />
+                    {isSubmitting ? 'Moving asset...' : 'Confirm Line Relocation'}
+                  </button>
+                </form>
+              )}
+            </section>
+            </main>
+          </div>
+        )}
+
+        {activeTab === 'ppm' && (
+          <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-50">
+            <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4 sm:p-6">
+              <header className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100"
+                  aria-label="Back to scanned asset"
                 >
-                  <option value="Line 01">Line 01</option>
-                  <option value="Line 02">Line 02</option>
-                  <option value="Line 03">Line 03</option>
-                  <option value="Line 04">Line 04</option>
-                  <option value="Line 05">Line 05</option>
-                  <option value="Line 06">Line 06</option>
-                  <option value="Line 07">Line 07</option>
-                  <option value="Line 08">Line 08</option>
-                  <option value="Buffer Workshop">Buffer Workshop (Standby Pool)</option>
-                  {user && <option value="Scrap Bay">Scrap Bay (Decommissioned)</option>}
-                </select>
-              </div>
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-base font-extrabold text-slate-900">Preventive Maintenance</h1>
+                  <p className="truncate text-xs text-slate-500">{machine.id} · {machine.brand} {machine.model}</p>
+                </div>
+              </header>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Target Station Position
-                </label>
-                <input
-                  type="text"
-                  value={targetStation}
-                  maxLength={80}
-                  onChange={(e) => setTargetStation(e.target.value)}
-                  placeholder="e.g. Station 06"
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-slate-800 outline-none font-medium focus:bg-white transition"
-                />
-              </div>
+              {isLoadingPpmSchedule ? (
+                <section className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+                  <LoadingWaveMark size="md" />
+                  <p className="text-xs font-semibold text-slate-600">Loading scheduled PPM...</p>
+                </section>
+              ) : activePpmSchedule ? (
+                <>
+                  <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                        <CalendarCheck className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                          {currentMonthLabel} checklist
+                        </p>
+                        <h2 className="mt-0.5 text-sm font-bold text-slate-900">{activePpmSchedule.task}</h2>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {activePpmSchedule.frequency} · Due {activePpmSchedule.nextDue}
+                          {activePpmSchedule.assignedTo ? ` · Assigned to ${activePpmSchedule.assignedTo}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                  </section>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-                  Reason for Relocation
-                </label>
-                <input
-                  type="text"
-                  value={relocateReason}
-                  maxLength={300}
-                  onChange={(e) => setRelocateReason(e.target.value)}
-                  placeholder="e.g. Style changeover: line balancing for heavy seam"
-                  className="w-full px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 text-slate-800 outline-none focus:bg-white transition"
-                />
-              </div>
+                  <form onSubmit={handlePpmSubmit} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Complete the maintenance checklist</h2>
+                      <p className="mt-1 text-xs text-slate-500">Check each item after it has been inspected or serviced.</p>
+                    </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/25 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <ArrowRightLeft className="w-4 h-4" />
-                <span>Confirm Machine Movement</span>
-              </button>
-            </form>
-          )}
-        </div>
+                    <div className="space-y-2">
+                      {currentPpmChecklist.map((activity, index) => {
+                        const checked = checkedPpmActivities.includes(activity);
+                        return (
+                          <label key={activity} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${checked ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-slate-50 hover:bg-white'}`}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) => setCheckedPpmActivities((previous) => (
+                                event.target.checked
+                                  ? [...previous, activity]
+                                  : previous.filter((item) => item !== activity)
+                              ))}
+                              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <span className="flex-1 text-xs font-semibold text-slate-800">{activity}</span>
+                            <span className="text-[10px] font-mono text-slate-400">{String(index + 1).padStart(2, '0')}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="qr-ppm-performed-by" className="block text-xs font-semibold text-slate-700">Completed by</label>
+                      <input
+                        id="qr-ppm-performed-by"
+                        type="text"
+                        value={ppmPerformedBy}
+                        onChange={(event) => setPpmPerformedBy(event.target.value)}
+                        maxLength={120}
+                        placeholder={user?.name || 'Technician name'}
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="qr-ppm-notes" className="block text-xs font-semibold text-slate-700">Additional notes</label>
+                      <textarea
+                        id="qr-ppm-notes"
+                        value={ppmNotes}
+                        onChange={(event) => setPpmNotes(event.target.value)}
+                        maxLength={1000}
+                        rows={3}
+                        placeholder="Add any observations or follow-up work..."
+                        className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSubmitting || !isPpmChecklistComplete}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {isSubmitting ? 'Saving checklist...' : `Complete PPM (${checkedPpmActivities.length}/${currentPpmChecklist.length})`}
+                    </button>
+                  </form>
+                </>
+              ) : completedThisMonth ? (
+                <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center" role="status">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
+                  <h2 className="mt-2 text-sm font-bold text-emerald-900">PPM completed for {currentMonthLabel}</h2>
+                  <p className="mt-1 text-xs text-emerald-800">{completedThisMonth.task} · Completed by {completedThisMonth.assignedTo || 'Technician'}</p>
+                </section>
+              ) : (
+                <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+                  <CalendarCheck className="mx-auto h-8 w-8 text-slate-400" />
+                  <h2 className="mt-3 text-sm font-bold text-slate-900">No active PPM schedule</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                    Ask the Head Manager to schedule PPM for this machine in the PPM Scheduler. The checklist will appear here once it is scheduled.
+                  </p>
+                </section>
+              )}
+            </main>
+          </div>
+        )}
+
+        {activeTab === 'relocate' && (
+          <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-50">
+            <main className="mx-auto min-h-screen w-full max-w-2xl space-y-4 p-4 sm:p-6">
+              <header className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition hover:bg-slate-100"
+                  aria-label="Back to scanned asset"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <div className="min-w-0">
+                  <h1 className="text-base font-extrabold text-slate-900">Request Unit Relocation</h1>
+                  <p className="truncate text-xs text-slate-500">{machine.id} · {machine.brand} {machine.model}</p>
+                </div>
+              </header>
+
+              {unitRelocationRequestId ? (
+                <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center" role="status">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
+                  <h2 className="mt-2 text-sm font-bold text-emerald-900">Request sent for approval</h2>
+                  <p className="mt-1 text-xs text-emerald-800">
+                    Request {unitRelocationRequestId} is pending review by the Head Mechanic Manager or Admin.
+                  </p>
+                  <p className="mt-2 text-xs text-emerald-800">
+                    The asset will transfer to {targetUnit} only after one of them approves the request.
+                  </p>
+                </section>
+              ) : (
+                <form onSubmit={handleUnitRelocationRequest} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900">
+                    Current unit: <strong>{machine.unit || 'UNIT - 1'}</strong>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    Choose a destination unit. The request must be approved by a Head Mechanic Manager or Admin before the asset is transferred.
+                  </p>
+
+                  <div className="space-y-1">
+                    <label htmlFor="qr-approval-target-unit" className="block text-xs font-semibold text-slate-700">Destination unit *</label>
+                    <select
+                      id="qr-approval-target-unit"
+                      value={targetUnit}
+                      onChange={(event) => setTargetUnit(event.target.value)}
+                      required
+                      className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="" disabled>Select a destination unit</option>
+                      {FACTORY_UNITS
+                        .filter((unit) => unit.id !== 'All Units' && !matchesUnit(machine.unit || 'UNIT - 1', unit.id))
+                        .map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="qr-approval-unit-reason" className="block text-xs font-semibold text-slate-700">Reason for relocation</label>
+                    <textarea
+                      id="qr-approval-unit-reason"
+                      value={relocateReason}
+                      onChange={(event) => setRelocateReason(event.target.value)}
+                      maxLength={300}
+                      rows={3}
+                      placeholder="Enter the reason for moving this asset..."
+                      className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <button type="submit" disabled={isSubmitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+                    <ArrowRightLeft className="h-4 w-4" />
+                    {isSubmitting ? 'Sending request...' : 'Request Unit Relocation'}
+                  </button>
+                </form>
+              )}
+            </main>
+          </div>
+        )}
+
       </div>
 
       {/* Asset Maintenance & Relocation History Modal */}

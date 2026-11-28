@@ -291,6 +291,7 @@ export async function resolveTenantFromRequest(req: Request): Promise<{
       [/^\/api\/(?:parts|requisitions)(?:\/|$)/, '/dashboard/inventory'],
       [/^\/api\/(?:ppm)(?:\/|$)/, '/dashboard/ppm-scheduler'],
       [/^\/api\/(?:maintenance-records|repairs)(?:\/|$)/, '/dashboard/calendar'],
+      [/^\/api\/unit-relocation-requests(?:\/|$)/, '/dashboard/relocation-requests'],
       [/^\/api\/(?:users)(?:\/|$)/, '/dashboard/users'],
       [/^\/api\/(?:import)(?:\/|$)/, '/dashboard/settings'],
     ];

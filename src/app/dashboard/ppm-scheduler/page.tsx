@@ -25,20 +25,9 @@ import { useAuth } from '@/context/AuthContext';
 import { useNav } from '@/context/NavContext';
 import { matchesUnit, hasAllUnitsAccess, getFactoryUnitsFromSettings, normalizeUnit, isUserAdmin } from '@/lib/constants/units';
 import { canManageOperations } from '@/lib/constants/roles';
+import { MONTHLY_PPM_ACTIVITIES } from '@/lib/ppmChecklist';
 
 type Technician = UserProfile & { id?: string };
-
-const MONTHLY_PPM_ACTIVITIES = [
-  'Oil Level Check',
-  'Oil Circulation Check',
-  'Looper (or) Hookset Point Check',
-  'Grease Points Check',
-  'Air Leakage Check',
-  'Safety Guard Check',
-  'Wheel Cleaning Check',
-  'Table Clean & Alignment Check',
-  'Feed Dog Cleaning Check',
-];
 
 type PpmMonthStatus = {
   status: 'DONE' | 'OVERDUE' | 'UPCOMING' | 'NONE';

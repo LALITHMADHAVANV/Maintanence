@@ -45,6 +45,10 @@ export function canAccessRoute(rawRole: string | null | undefined, pathname: str
   // Strip any company prefix (e.g. /sahana/dashboard/inventory -> /dashboard/inventory)
   const cleanPath = pathname.replace(/^\/[^/]+(?=\/dashboard)/, '');
 
+  if (cleanPath === '/dashboard/relocation-requests') {
+    return role === 'ADMIN' || role === 'HEAD_MECHANIC_MANAGER';
+  }
+
   if (role === 'HEAD_MECHANIC_MANAGER') {
     return cleanPath === '/dashboard' || (cleanPath.startsWith('/dashboard/') && !/^\/dashboard\/settings(?:\/|$)/.test(cleanPath));
   }
