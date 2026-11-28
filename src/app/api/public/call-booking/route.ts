@@ -161,6 +161,7 @@ export async function POST(request: Request) {
       );
       await sendTelegramAlert({
         companySlug: company.slug,
+        appUrl: new URL(request.url).origin,
         category: 'BREAKDOWN',
         ticketId,
         title: faultCategory,
@@ -171,6 +172,7 @@ export async function POST(request: Request) {
         zone: machine.zone || machine.area || 'Sewing Floor',
         issue: faultDetails,
         severity: urgency === 'CRITICAL' ? 'CRITICAL' : 'HIGH',
+        assignedTo: attendedBy || undefined,
         timestamp: reportedAt,
       });
     } catch (err) {

@@ -242,18 +242,22 @@ export async function sendTelegramAlert(
   if (!targetChatIds.length) return { success: false, error: 'No Telegram destination configured for this company.' };
 
   let assignmentUrl: string | undefined;
-  if (payload.ticketId && payload.assignedTo && ['BREAKDOWN', 'DISPATCH', 'STARTED'].includes(payload.category || 'BREAKDOWN')) {
+  if (payload.ticketId && ['BREAKDOWN', 'DISPATCH', 'STARTED'].includes(payload.category || 'BREAKDOWN')) {
     const baseUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || payload.appUrl;
     if (baseUrl) {
       const url = new URL(`/${encodeURIComponent(payload.companySlug)}/assigned-repair/${encodeURIComponent(payload.ticketId)}`, baseUrl);
       if (['https:', 'http:'].includes(url.protocol)) assignmentUrl = url.toString();
     }
   }
+  const linkLabel = payload.assignedTo ? 'Open assigned repair ticket' : 'Open repair ticket';
+  const linkHelp = payload.assignedTo
+    ? 'Only the assigned mechanic or an authorized supervisor can open this link.'
+    : 'Sign in with your maintenance account to open this ticket.';
   const messageText = buildTelegramMessage(payload) + (assignmentUrl
-    ? `\n\nOpen your assigned mechanic page:\n${escapeHtml(assignmentUrl)}\nOnly the assigned mechanic can open this link. Sign in with your maintenance account.`
+    ? `\n\n${escapeHtml(linkLabel)}:\n${escapeHtml(assignmentUrl)}\n${escapeHtml(linkHelp)}`
     : '') ;
   const replyMarkup = assignmentUrl ? {
-    inline_keyboard: [[{ text: 'Open assigned mechanic page', url: assignmentUrl }]],
+    inline_keyboard: [[{ text: linkLabel, url: assignmentUrl }]],
   } : undefined;
   let lastError = '';
   let deliveredMessageId: number | undefined;

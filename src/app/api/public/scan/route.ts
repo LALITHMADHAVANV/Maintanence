@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   if (!/^[a-z0-9_-]{1,80}$/i.test(companySlug) || !id || id.length > 200) {
     return NextResponse.json({ error: 'A company QR code and asset ID are required.' }, { status: 400 });
   }
-  if (input?.action === 'breakdown') return reportBreakdown(companySlug, id, input);
+  if (input?.action === 'breakdown') return reportBreakdown(companySlug, id, input, new URL(request.url).origin);
   if (input?.action === 'ppm') return recordPreventiveMaintenance(companySlug, id, input);
   if (input?.action === 'unit-relocation-request') return requestUnitRelocation(companySlug, id, input);
   const targetLine = input?.targetLine;
@@ -191,7 +191,7 @@ async function requestUnitRelocation(companySlug: string, id: string, input: Rec
   }
 }
 
-async function reportBreakdown(companySlug: string, id: string, input: Record<string, unknown>) {
+async function reportBreakdown(companySlug: string, id: string, input: Record<string, unknown>, appUrl: string) {
   const faultCategory = typeof input.faultCategory === 'string' ? input.faultCategory.trim() : '';
   const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
   const requestedAttender = typeof input.attendedBy === 'string' ? input.attendedBy.trim().slice(0, 120) : '';
@@ -239,10 +239,11 @@ async function reportBreakdown(companySlug: string, id: string, input: Record<st
     try {
       await machines.updateOne({ _id: machine._id, status: { $ne: 'SCRAP' } }, { $set: { status: 'BREAKDOWN', updatedAt: reportedAt } });
       await sendTelegramAlert({
-        companySlug: company.slug, category: 'BREAKDOWN', ticketId, title: faultCategory,
+        companySlug: company.slug, appUrl, category: 'BREAKDOWN', ticketId, title: faultCategory,
         unit: machine.unit || 'UNIT - 1', machineId: machine.id, machineName: machine.model || machine.name || machine.id,
         line: machine.currentLine || 'Line 01', zone: machine.zone || machine.area || 'Sewing Floor',
-        issue: faultDetails, severity: urgency === 'CRITICAL' ? 'CRITICAL' : 'HIGH', timestamp: reportedAt,
+        issue: faultDetails, severity: urgency === 'CRITICAL' ? 'CRITICAL' : 'HIGH',
+        assignedTo: attendedBy || undefined, timestamp: reportedAt,
       });
     } catch (error) {
       console.warn('QR breakdown follow-up failed:', error);
