@@ -9,7 +9,14 @@ export function NativePushRegistration() {
   const { user, isLoading } = useAuth();
 
   useEffect(() => {
-    if (isLoading || !user?.uid || !Capacitor.isNativePlatform()) return;
+    if (
+      isLoading ||
+      !user?.uid ||
+      !Capacitor.isNativePlatform() ||
+      !Capacitor.isPluginAvailable('PushNotifications')
+    ) {
+      return;
+    }
 
     let cancelled = false;
     let removeRegistration: PluginListenerHandle | undefined;
