@@ -2,7 +2,7 @@ import { Document, ObjectId } from 'mongodb';
 import { applyRoleNavigationRules } from './departmentNavigation';
 import { NAV_ITEMS, NavOverride, NavScopeType, resolveNavVisibility } from './userNavigation';
 
-export async function effectiveUserNav(db: any, uid: string, existingUser?: Document) {
+export async function effectiveUserNav(db: any, uid: string, existingUser?: Document | null) {
   const user = existingUser ?? await db.collection('users').findOne(ObjectId.isValid(uid) ? { $or: [{ uid }, { _id: new ObjectId(uid) }] } : { uid });
   if (!user) return { items: NAV_ITEMS.map(item => item.path), sources: Object.fromEntries(NAV_ITEMS.map(item => [item.path, 'system'])) };
   const scopeIds: Array<[NavScopeType, string]> = [];
