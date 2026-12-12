@@ -76,11 +76,14 @@ export default function DashboardPage() {
   const fetchAllData = async () => {
     setDataLoading(true);
     try {
+      // Load the dashboard's core operational data first so the requested page
+      // becomes useful quickly. Inventory and requisitions can hydrate after it.
       await Promise.allSettled([
         fetchMachinesOnce(true), fetchRepairsOnce(true), fetchPPMSchedulesOnce(true),
-        fetchPartsOnce(true), fetchRequisitionsOnce(true),
       ]);
       setLastRefresh(new Date());
+      setDataLoading(false);
+      void Promise.allSettled([fetchPartsOnce(true), fetchRequisitionsOnce(true)]);
     } finally {
       setDataLoading(false);
     }
