@@ -284,7 +284,6 @@ export interface RepairTicket {
   // Extended repair details & cost tracking
   issuesIdentified?: string;
   repairCost?: number; // Total actual spent amount in ₹ INR
-  laborCost?: number;
   partsCost?: number;
   completionProofImage?: string | null;
   linkedTicketId?: string;

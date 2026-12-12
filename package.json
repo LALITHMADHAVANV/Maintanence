@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "android:sync": "node scripts/capacitor-cli.cjs sync android",
-    "android:apk": "set \"GRADLE_USER_HOME=%CD%\\.gradle-cache\" && set \"ANDROID_USER_HOME=%CD%\\.android-cache\" && node scripts/capacitor-cli.cjs sync android && cd android && gradlew.bat :app:packageDebug"
+    "android:apk": "set \"JAVA_HOME=%CD%\\.tooling\\jdk21\\jdk-21.0.13.1+2\" && set \"GRADLE_USER_HOME=%CD%\\.gradle-cache\" && set \"ANDROID_USER_HOME=%CD%\\.android-cache\" && node scripts/capacitor-cli.cjs sync android && cd android && gradlew.bat :app:packageDebug \"-Dorg.gradle.java.installations.paths=%JAVA_HOME%\" && copy /Y app\\build\\outputs\\apk\\debug\\app-debug.apk ..\\artifacts\\Maintenance-Module-debug.apk"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

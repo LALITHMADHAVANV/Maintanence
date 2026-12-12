@@ -815,7 +815,6 @@ export async function resolveRepairTicket(
   partsUsedInputs: Array<{ partId: string; quantity: number }> = [],
   details?: {
     repairCost?: number;
-    laborCost?: number;
     partsCost?: number;
     issuesIdentified?: string;
     proofImage?: string;
@@ -864,10 +863,9 @@ export async function resolveRepairTicket(
     const part = currentParts.find((p) => p.partId === pu.partId);
     return sum + (part ? part.unitCost * pu.quantity : pu.quantity * 250);
   }, 0);
-  const calculatedLaborCost = Math.round(((downtimeMinutes || 30) / 60) * 350);
   const finalRepairCost = typeof details?.repairCost === 'number' && details.repairCost >= 0
     ? details.repairCost
-    : calculatedPartsCost + calculatedLaborCost;
+    : calculatedPartsCost;
 
   const nowIso = details?.completedAt || new Date().toISOString();
 
@@ -894,7 +892,6 @@ export async function resolveRepairTicket(
         attendedBy,
         partsUsed: resolvedPartsUsed,
         repairCost: finalRepairCost,
-        laborCost: details?.laborCost ?? calculatedLaborCost,
         partsCost: details?.partsCost ?? calculatedPartsCost,
         issuesIdentified: details?.issuesIdentified || t.faultDetails || '',
         completionProofImage: details?.proofImage || t.completionProofImage,
@@ -914,7 +911,6 @@ export async function resolveRepairTicket(
       attendedBy,
       partsUsed: resolvedPartsUsed,
       repairCost: finalRepairCost,
-      laborCost: details?.laborCost ?? calculatedLaborCost,
       partsCost: details?.partsCost ?? calculatedPartsCost,
       issuesIdentified: details?.issuesIdentified || '',
       completionProofImage: details?.proofImage,

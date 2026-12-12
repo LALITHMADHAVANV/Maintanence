@@ -153,7 +153,7 @@ export function PersonnelWorkHistoryTable() {
         const partsStr =
           t.partsUsed && t.partsUsed.length > 0
             ? t.partsUsed.map((p) => `${p.name} x${p.quantity}`).join(', ')
-            : 'Labor Only (0 Parts)';
+            : 'No Spares Used';
 
         const isPpm = t.faultCategory?.toLowerCase().includes('ppm') || t.reportedBy?.toLowerCase().includes('ppm');
 
@@ -213,7 +213,7 @@ export function PersonnelWorkHistoryTable() {
           faultCategory: p.task || 'Preventive Maintenance Overhaul',
           faultDetails: `Interval: ${p.intervalDays} days (${p.frequency})`,
           actionTaken: 'Not recorded',
-          partsUsedText: 'Labor Only (0 Parts)',
+          partsUsedText: 'No Spares Used',
           partsUsedCount: 0,
           downtimeMinutes: p.actualDurationMinutes || 0,
           status: 'COMPLETED',
