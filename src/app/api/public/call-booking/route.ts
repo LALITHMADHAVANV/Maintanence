@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { getCompanyDatabase, TenantError } from '@/lib/mongodb';
 import { Machine } from '@/types/cmms';
 import { randomUUID } from 'node:crypto';
 import { sendTelegramAlert } from '@/lib/services/telegramService';
+import { notifyBreakdownPush } from '@/lib/services/pushNotificationService';
 import { isTechnicalRole } from '@/lib/constants/roles';
 
 export const dynamic = 'force-dynamic';
@@ -178,6 +179,26 @@ export async function POST(request: Request) {
     } catch (err) {
       console.warn('Public call booking follow-up failed:', err);
     }
+
+    after(async () => {
+      try {
+        await notifyBreakdownPush(
+          { db, companySlug: company.slug },
+          {
+            ticketId,
+            machineId: machine.id,
+            line: machine.currentLine,
+            unit: machine.unit,
+            urgency,
+            issue: faultCategory,
+            assignedTo: attendedBy,
+            sourceLabel: 'call-booking',
+          }
+        );
+      } catch (err) {
+        console.warn('Error sending native push notification for call booking:', err);
+      }
+    });
 
     return NextResponse.json({ success: true, ticketId, ticket: ticketDoc }, { status: 201 });
   } catch (error) {

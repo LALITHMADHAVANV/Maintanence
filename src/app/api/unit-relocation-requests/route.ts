@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import type { ClientSession, Document } from 'mongodb';
 import { getDatabase, getMongoClient, TenantError } from '@/lib/mongodb';
 import { normalizeRole } from '@/lib/constants/roles';
+import { notifyUnitRelocationPush } from '@/lib/services/pushNotificationService';
 import type { Machine, UnitRelocationRequest } from '@/types/cmms';
 
 export const dynamic = 'force-dynamic';
@@ -46,11 +47,13 @@ export async function PATCH(request: Request) {
     assertReviewer(db.sessionUser?.role);
     const actor = db.sessionUser!;
     const now = new Date().toISOString();
+    let reviewedRequest: UnitRelocationRequest | null = null;
     session = (await getMongoClient()).startSession();
     await session.withTransaction(async () => {
       const requests = db.rawCollection<UnitRelocationRequest & Document>('unit_relocation_requests');
       const existing = await requests.findOne({ id, status: 'PENDING' }, { session });
       if (!existing) throw new TenantError('This request has already been reviewed or no longer exists.', 409);
+      reviewedRequest = existing;
 
       const review = {
         status: decision === 'approve' ? 'APPROVED' : 'REJECTED',
@@ -124,7 +127,28 @@ export async function PATCH(request: Request) {
       if (!moved.matchedCount) throw new TenantError('The asset location changed. The request was not approved.', 409);
     });
 
-    return NextResponse.json({ success: true, id, status: decision === 'approve' ? 'APPROVED' : 'REJECTED' });
+    const finalStatus = decision === 'approve' ? 'APPROVED' : 'REJECTED';
+    if (reviewedRequest) {
+      const reqSnapshot: UnitRelocationRequest = reviewedRequest;
+      after(async () => {
+        try {
+          await notifyUnitRelocationPush(db, {
+            requestId: id,
+            machineId: reqSnapshot.machineId,
+            fromUnit: reqSnapshot.currentUnit,
+            toUnit: reqSnapshot.targetUnit,
+            status: finalStatus,
+            requestedBy: reqSnapshot.requestedBy,
+            reviewedBy: actor.name,
+            actorId: actor.uid,
+          });
+        } catch (error) {
+          console.warn('Error sending native push notification for unit relocation decision:', error);
+        }
+      });
+    }
+
+    return NextResponse.json({ success: true, id, status: finalStatus });
   } catch (error) {
     if (error instanceof TenantError) return NextResponse.json({ error: error.message }, { status: error.statusCode });
     console.error('Unit relocation review failed:', error);
