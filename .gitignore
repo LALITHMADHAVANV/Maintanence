@@ -19,6 +19,15 @@
 
 # production
 /build
+/.gradle-cache/
+/.android-cache/
+/.tooling/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/capacitor-cordova-android-plugins/build/
+/android/local.properties
+/android/app/google-services.json
 
 # misc
 /artifacts/database-backups/

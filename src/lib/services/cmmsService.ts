@@ -931,12 +931,6 @@ export async function resolveRepairTicket(
     };
   });
 
-  setLocal(STORAGE_KEYS.REPAIRS, updatedRepairs);
-  setLocal(STORAGE_KEYS.MACHINES, updatedMachines);
-
-  notifyLocal('repairs', updatedRepairs);
-  notifyLocal('machines', updatedMachines);
-
   try {
     const res = await apiFetch('/api/repairs', {
       method: 'PATCH',
@@ -962,8 +956,15 @@ export async function resolveRepairTicket(
 
     if (!res.ok) {
       const errJson = await res.json().catch(() => ({}));
-      console.warn(`apiFetch PATCH /api/repairs status ${res.status}:`, errJson);
+      throw new Error(errJson.error || `Could not save completed work (HTTP ${res.status}).`);
     }
+
+    // Commit the local view only after the shared server accepted the update.
+    // This prevents a phone from showing a completed ticket that admins cannot see.
+    setLocal(STORAGE_KEYS.REPAIRS, updatedRepairs);
+    setLocal(STORAGE_KEYS.MACHINES, updatedMachines);
+    notifyLocal('repairs', updatedRepairs);
+    notifyLocal('machines', updatedMachines);
 
     if (ticket.machineId) {
       const machineDoc = currentMachines.find((m) => m.id === ticket.machineId);
