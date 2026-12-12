@@ -1,8 +1,9 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { getCompanyDatabase, TenantError } from '@/lib/mongodb';
 import { Machine, RepairTicket } from '@/types/cmms';
 import { randomUUID } from 'node:crypto';
 import { sendTelegramAlert } from '@/lib/services/telegramService';
+import { notifyBreakdownPush, notifyUnitRelocationPush } from '@/lib/services/pushNotificationService';
 import { isTechnicalRole } from '@/lib/constants/roles';
 
 export const dynamic = 'force-dynamic';
@@ -183,6 +184,24 @@ async function requestUnitRelocation(companySlug: string, id: string, input: Rec
       companySlug: company.slug,
     });
 
+    after(async () => {
+      try {
+        await notifyUnitRelocationPush(
+          { db, companySlug: company.slug },
+          {
+            requestId,
+            machineId: machine.id,
+            fromUnit: currentUnit,
+            toUnit: targetUnit,
+            status: 'PENDING',
+            requestedBy: 'QR scan',
+          }
+        );
+      } catch (error) {
+        console.warn('Error sending native push notification for unit relocation request:', error);
+      }
+    });
+
     return NextResponse.json({ success: true, requestId, status: 'PENDING' }, { status: 201 });
   } catch (error) {
     if (error instanceof TenantError) return NextResponse.json({ error: error.message }, { status: error.statusCode });
@@ -248,6 +267,26 @@ async function reportBreakdown(companySlug: string, id: string, input: Record<st
     } catch (error) {
       console.warn('QR breakdown follow-up failed:', error);
     }
+
+    after(async () => {
+      try {
+        await notifyBreakdownPush(
+          { db, companySlug: company.slug },
+          {
+            ticketId,
+            machineId: machine.id,
+            line: machine.currentLine,
+            unit: machine.unit,
+            urgency,
+            issue: faultCategory,
+            assignedTo: attendedBy,
+            sourceLabel: 'QR',
+          }
+        );
+      } catch (error) {
+        console.warn('Error sending native push notification for QR breakdown:', error);
+      }
+    });
     return NextResponse.json({ success: true, ticketId }, { status: 201 });
   } catch (error) {
     if (error instanceof TenantError) return NextResponse.json({ error: error.message }, { status: error.statusCode });

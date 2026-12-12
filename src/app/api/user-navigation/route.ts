@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const uid = url.searchParams.get('uid') || db.sessionUser!.uid;
     if (uid !== db.sessionUser!.uid && !canManage(db)) return denied();
-    const resolved = await effectiveUserNav(db, uid);
+    const resolved = await effectiveUserNav(db, uid, uid === db.sessionUser!.uid ? (db.sessionAccount ?? undefined) : undefined);
     if (url.searchParams.get('catalog') === 'true' && !canManage(db)) return denied();
     return NextResponse.json({ catalog: NAV_ITEMS, ...resolved, overrides: canManage(db) ? await db.collection('user_nav_settings').find({}).toArray() : [] });
   } catch (error) { return errorResponse(error); }

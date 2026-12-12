@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { getDatabase, TenantError } from '@/lib/mongodb';
 import { PartRequisition } from '@/types/cmms';
 import { sendTelegramAlert } from '@/lib/services/telegramService';
+import { notifyRequisitionPush } from '@/lib/services/pushNotificationService';
 import { normalizeRole } from '@/lib/constants/roles';
 
 export const dynamic = 'force-dynamic';
@@ -46,6 +47,30 @@ export async function POST(req: Request) {
       { upsert: true }
     );
 
+    await db.collection('part_requisitions').updateOne(
+      { id: requisition.id },
+      { $set: requisition },
+      { upsert: true }
+    );
+
+    const actorId = db.sessionUser?.uid;
+    const partLabel = requisition.partName || requisition.items?.[0]?.partName || `${requisition.itemCount || 1} spare part(s)`;
+    const reqUnit = (requisition as unknown as { targetUnit?: string }).targetUnit || requisition.unit || null;
+    after(async () => {
+      try {
+        await notifyRequisitionPush(db, {
+          requisitionId: requisition.id,
+          status: requisition.status,
+          partLabel,
+          requestedBy: requisition.requestedBy || db.sessionUser?.name,
+          unit: reqUnit,
+          actorId,
+        });
+      } catch (error) {
+        console.warn('Error sending native push notification for requisition:', error);
+      }
+    });
+
     return NextResponse.json({ success: true, message: `Requisition ${requisition.id} saved in ${db.companyName}` });
   } catch (err: unknown) {
     if (err instanceof TenantError) {
@@ -68,6 +93,7 @@ export async function PATCH(req: Request) {
     if (['ORDERED', 'FULFILLED'].includes(updates.status) && role !== 'STORE_PERSON') {
       throw new TenantError('Only Store users can receive or dispatch requisition stock.', 403);
     }
+    const existingReq = await db.collection<PartRequisition>('part_requisitions').findOne({ id });
     await db.collection('part_requisitions').updateOne(
       { id },
       { $set: { ...updates, company: db.companyName, companySlug: db.tenant } }
@@ -93,6 +119,28 @@ export async function PATCH(req: Request) {
       } catch (tgErr) {
         console.warn('Telegram rejection alert warning:', tgErr);
       }
+    }
+
+    if (updates.status && updates.status !== existingReq?.status) {
+      const actorId = db.sessionUser?.uid;
+      const partLabel = existingReq?.partName || existingReq?.items?.[0]?.partName || 'Spare Part Requisition';
+      const reqUnit = (existingReq as unknown as { targetUnit?: string } | null)?.targetUnit || existingReq?.unit || null;
+      const reviewedBy = updates.reviewedBy || db.sessionUser?.name || undefined;
+      after(async () => {
+        try {
+          await notifyRequisitionPush(db, {
+            requisitionId: id,
+            status: updates.status,
+            partLabel,
+            requestedBy: existingReq?.requestedBy,
+            unit: reqUnit,
+            actorId,
+            reviewedBy,
+          });
+        } catch (error) {
+          console.warn('Error sending native push notification for requisition update:', error);
+        }
+      });
     }
 
     return NextResponse.json({ success: true, message: `Requisition ${id} updated in ${db.companyName}` });
