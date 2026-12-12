@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { getDatabase, TenantError } from '@/lib/mongodb';
 import { RepairTicket } from '@/types/cmms';
 import { sendTelegramAlert } from '@/lib/services/telegramService';
 import { transferRepairToService } from '@/lib/services/serviceRepairService';
 import { canFollowServiceRepairs } from '@/lib/serviceRepairs';
 import { normalizeRole } from '@/lib/constants/roles';
+import { sendCompanyPushNotification } from '@/lib/services/pushNotificationService';
 
 export async function GET(req: Request) {
   try {
@@ -229,7 +230,7 @@ export async function PATCH(req: Request) {
     }
 
     // 2. If ticket is marked COMPLETED, restore machine to ACTIVE and dispatch resolved alert
-    if (updates.status === 'COMPLETED') {
+    if (updates.status === 'COMPLETED' && existingTicket?.status !== 'COMPLETED') {
       try {
         if (machineId) {
           await db.rawCollection('machines').updateOne(
@@ -294,6 +295,25 @@ export async function PATCH(req: Request) {
       } catch (err) {
         console.warn('Error sending Telegram resolution alert:', err);
       }
+
+      const actor = db.sessionUser;
+      const pushTicket = existingTicket;
+      after(async () => {
+        try {
+          const ticket = pushTicket || await db.rawCollection('repair_tickets').findOne({ $or: [{ id }, { ticketId: id }] });
+          await sendCompanyPushNotification(db, actor?.uid, {
+            title: 'Repair work completed',
+            body: `${ticket?.machineId || machineId || 'Machine'} repair ${id} was completed by ${updates.attendedBy || actor?.name || 'a mechanic'}.`,
+            data: {
+              type: 'REPAIR_COMPLETED',
+              ticketId: String(id),
+              url: `/${db.tenant}/dashboard/messages`,
+            },
+          });
+        } catch (error) {
+          console.warn('Error sending native push notification for completed repair:', error);
+        }
+      });
     }
 
     // 3. If ticket is marked REJECTED, restore machine to ACTIVE and dispatch rejection alert

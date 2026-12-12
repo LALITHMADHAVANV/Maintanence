@@ -6,9 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "android:sync": "node scripts/capacitor-cli.cjs sync android",
+    "android:apk": "set \"GRADLE_USER_HOME=%CD%\\.gradle-cache\" && set \"ANDROID_USER_HOME=%CD%\\.android-cache\" && node scripts/capacitor-cli.cjs sync android && cd android && gradlew.bat :app:packageDebug"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/camera": "^9.0.1",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/push-notifications": "^9.0.2",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
