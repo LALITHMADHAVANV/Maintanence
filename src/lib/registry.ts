@@ -1,5 +1,6 @@
 import { canonicalCompanySlug } from './companyIdentity';
-import { MongoClient, Collection, Db } from 'mongodb';
+import { MongoClient, Collection } from 'mongodb';
+import { getCachedValue, setCachedValue, invalidateCachePrefix } from '@/lib/infra/responseCache';
 
 export interface CompanyRecord {
   _id?: any;
@@ -33,8 +34,7 @@ const INITIAL_COMPANIES: Array<Omit<CompanyRecord, '_id' | 'createdAt' | 'update
   },
 ];
 
-// Short in-memory cache to avoid repeated registry roundtrips on high-frequency requests
-let memoryCache: { data: Map<string, CompanyRecord>; expiresAt: number } | null = null;
+const COMPANIES_CACHE_KEY = 'registry:companies:all';
 const CACHE_TTL_MS = 60 * 1000; // 60 seconds
 
 function normalizeSlug(raw?: string | null): string {
@@ -86,9 +86,8 @@ export async function ensureRegistryInitialized(client: MongoClient): Promise<vo
 const registryLoads = new WeakMap<MongoClient, Promise<CompanyRecord[]>>();
 
 export async function getAllCompanies(client: MongoClient): Promise<CompanyRecord[]> {
-  if (memoryCache && memoryCache.expiresAt > Date.now()) {
-    return Array.from(memoryCache.data.values());
-  }
+  const cached = getCachedValue<CompanyRecord[]>(COMPANIES_CACHE_KEY);
+  if (cached) return cached;
   const pending = registryLoads.get(client);
   if (pending) return pending;
   const load = loadAllCompanies(client);
@@ -101,10 +100,8 @@ export async function getAllCompanies(client: MongoClient): Promise<CompanyRecor
 }
 
 async function loadAllCompanies(client: MongoClient): Promise<CompanyRecord[]> {
-  const now = Date.now();
-  if (memoryCache && memoryCache.expiresAt > now) {
-    return Array.from(memoryCache.data.values());
-  }
+  const cached = getCachedValue<CompanyRecord[]>(COMPANIES_CACHE_KEY);
+  if (cached) return cached;
 
   await ensureRegistryInitialized(client);
   const col = getCompaniesCollection(client);
@@ -119,9 +116,7 @@ async function loadAllCompanies(client: MongoClient): Promise<CompanyRecord[]> {
     }
     cacheMap.set(c.slug.toLowerCase(), c);
   }
-  memoryCache = { data: cacheMap, expiresAt: now + CACHE_TTL_MS };
-
-  return Array.from(cacheMap.values());
+  return setCachedValue(COMPANIES_CACHE_KEY, Array.from(cacheMap.values()), CACHE_TTL_MS);
 }
 
 /**
@@ -177,5 +172,5 @@ export function getDatabaseNameForSlug(slug: string): string {
  * Invalidate in-memory cache when companies are added/modified
  */
 export function invalidateRegistryCache(): void {
-  memoryCache = null;
+  invalidateCachePrefix(COMPANIES_CACHE_KEY);
 }

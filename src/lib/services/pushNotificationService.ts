@@ -6,6 +6,8 @@ import { normalizeRole } from '@/lib/constants/roles';
 import { hasAllUnitsAccess, isUserAdmin, matchesUnit } from '@/lib/constants/units';
 import type { TenantDb } from '@/lib/mongodb';
 import type { UserRole } from '@/types/cmms';
+import { getCircuitBreaker } from '@/lib/infra/circuitBreaker';
+import { reportServiceHealth, selectServiceEndpoint } from '@/lib/infra/serviceRegistry';
 
 type FirebaseServiceAccount = {
   project_id?: string;
@@ -73,16 +75,27 @@ async function getFirebaseAccessToken(account: FirebaseServiceAccount): Promise<
     exp: issuedAt + 3600,
   }, account.private_key!, { algorithm: 'RS256' });
 
-  const response = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion,
-    }),
-    signal: AbortSignal.timeout(12_000),
+  const endpointBase = selectServiceEndpoint('firebase-oauth')?.url || 'https://oauth2.googleapis.com';
+  const breaker = getCircuitBreaker('firebase-oauth', { failureThreshold: 3, resetTimeoutMs: 30_000, requestTimeoutMs: 12_000 });
+  const startedAt = Date.now();
+  const { response, result } = await breaker.execute(async (signal) => {
+    const res = await fetch(`${endpointBase}/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+        assertion,
+      }),
+      signal,
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      reportServiceHealth('firebase-oauth', endpointBase, false, Date.now() - startedAt);
+      throw new Error(`Firebase access token request failed (HTTP ${res.status}).`);
+    }
+    reportServiceHealth('firebase-oauth', endpointBase, true, Date.now() - startedAt);
+    return { response: res, result: json };
   });
-  const result = await response.json().catch(() => ({}));
   if (!response.ok || typeof result.access_token !== 'string') {
     throw new Error(`Firebase access token request failed (HTTP ${response.status}).`);
   }
@@ -172,26 +185,40 @@ export async function sendCompanyPushNotification(
   if (!tokens.length) return;
 
   const accessToken = await getFirebaseAccessToken(account);
-  const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(account.project_id!)}/messages:send`;
+  const fcmBase = selectServiceEndpoint('fcm-push')?.url || 'https://fcm.googleapis.com';
+  const fcmBreaker = getCircuitBreaker('fcm-push', { failureThreshold: 5, resetTimeoutMs: 30_000, requestTimeoutMs: 12_000 });
+  const endpoint = `${fcmBase}/v1/projects/${encodeURIComponent(account.project_id!)}/messages:send`;
   const results = await Promise.all(tokens.map(async (token) => {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        message: {
-          token,
-          notification: { title: payload.title, body: payload.body },
-          data: payload.data,
-          android: { priority: 'high' },
-        },
-      }),
-      signal: AbortSignal.timeout(12_000),
-    });
-    const result = await response.json().catch(() => ({}));
-    return { token, ok: response.ok, result };
+    const startedAt = Date.now();
+    try {
+      return await fcmBreaker.execute(async (signal) => {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            message: {
+              token,
+              notification: { title: payload.title, body: payload.body },
+              data: payload.data,
+              android: { priority: 'high' },
+            },
+          }),
+          signal,
+        });
+        const result = await response.json().catch(() => ({}));
+        reportServiceHealth('fcm-push', fcmBase, response.ok || response.status < 500, Date.now() - startedAt);
+        if (response.status >= 500) {
+          throw new Error(`FCM upstream error HTTP ${response.status}`);
+        }
+        return { token, ok: response.ok, result };
+      });
+    } catch (error) {
+      reportServiceHealth('fcm-push', fcmBase, false, Date.now() - startedAt);
+      return { token, ok: false, result: { error: error instanceof Error ? error.message : 'FCM request failed' } };
+    }
   }));
 
   const invalidTokens = results
