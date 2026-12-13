@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Wrench, User, Lock, Eye, EyeOff, ArrowRight, Shield } from 'lucide-react';
 import { LoadingWaveIcon } from '@/components/layout/PageLoadingIndicator';
+import { GearTrackLogo } from '@/components/layout/GearTrackLogo';
 import { useAuth } from '@/context/AuthContext';
 
 export function PreLoginForm({ companySlug }: { companySlug?: string }) {
@@ -30,7 +31,7 @@ export function PreLoginForm({ companySlug }: { companySlug?: string }) {
   return (
     <main className="login-page">
       <section className="login-story" aria-label="Plant maintenance">
-        <div className="login-brand"><span className="brand-mark"><Wrench size={22} /></span>Asset.</div>
+        <div className="login-brand"><GearTrackLogo size={34} />GEAR TRACK</div>
         <div className="login-story-content">
           <span className="login-eyebrow"><span /> YOUR PLANT. CONNECTED.</span>
           <h1>One sign-in.<br /><span>Your workspace.</span></h1>
@@ -52,7 +53,7 @@ export function PreLoginForm({ companySlug }: { companySlug?: string }) {
         </form>
         <p className="login-help">Need an account? Contact your company administrator.</p>
         <div className="login-security"><Shield size={18}/><p><strong>Access belongs to your account.</strong><br/>Your company and permissions are identified after sign-in.</p></div>
-      </div><footer className="login-footer"><span>Maintenance Module</span><span>One portal. Your company.</span></footer></section>
+      </div><footer className="login-footer"><span>GEAR TRACK</span><span>One portal. Your company.</span></footer></section>
     </main>
   );
 }

@@ -484,7 +484,7 @@ export function Navbar() {
       case 'STORE_PERSON':
         return 'Central Stores & Tool Crib';
       default:
-        return 'Maintenance Module';
+        return 'GEAR TRACK';
     }
   };
 

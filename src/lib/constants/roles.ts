@@ -94,6 +94,7 @@ export function canAccessRoute(rawRole: string | null | undefined, pathname: str
   // 3. MECHANIC & ELECTRICIAN permissions (Floor Technicians)
   if (role === 'MECHANIC' || role === 'SERVICE_MECHANIC' || role === 'ELECTRICIAN') {
     const mechanicAllowed = [
+      '/dashboard/scanner',
       '/dashboard/calendar',
       '/dashboard/inventory',
       '/dashboard/history',

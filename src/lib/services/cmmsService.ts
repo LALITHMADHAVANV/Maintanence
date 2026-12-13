@@ -992,7 +992,7 @@ export function subscribeNotifications(callback: (notifications: AppNotification
     {
       id: 'NOTIF-INIT-01',
       type: 'GENERAL',
-      title: 'Factory CMMS Online',
+      title: 'GEAR TRACK Online',
       message: 'System operational with real-time sync across maintenance & store terminals.',
       senderName: 'System Core',
       createdAt: new Date().toISOString(),

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { LoadingWaveIcon } from '@/components/layout/PageLoadingIndicator';
+import { GearTrackLogo } from '@/components/layout/GearTrackLogo';
 import { useToast } from '@/context/ToastContext';
 
 interface CompanyLoginFormProps {
@@ -77,7 +78,7 @@ export function CompanyLoginForm({ companySlug, companyName, description }: Comp
   return (
     <main className="login-page">
       <section className="login-story" aria-label="Maintenance workspace introduction">
-        <a href="/" className="login-brand"><span className="brand-mark"><Wrench size={22} /></span>Mainten<span className="text-teal-300">ance.</span></a>
+        <a href="/" className="login-brand"><GearTrackLogo size={34} />GEAR <span className="text-teal-300">TRACK</span></a>
         <div className="login-story-content">
           <span className="login-eyebrow"><span /> YOUR PLANT. CONNECTED.</span>
           <h1>Less downtime.<br />More <span>momentum.</span></h1>
@@ -115,7 +116,7 @@ export function CompanyLoginForm({ companySlug, companyName, description }: Comp
           <p className="login-help">Need access? Contact your workspace administrator.</p>
           <div className="login-security"><Shield size={17} /><p><strong>Your workspace, protected.</strong><br />Secure access to {companyName} equipment and operations.</p></div>
         </div>
-        <footer className="login-footer"><span>Maintenance Module</span><span>{description || 'Industrial asset management'}</span></footer>
+        <footer className="login-footer"><span>GEAR TRACK</span><span>{description || 'Industrial asset management'}</span></footer>
       </section>
     </main>
   );

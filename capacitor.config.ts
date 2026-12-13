@@ -5,7 +5,7 @@ const appUrl =
 
 const config: CapacitorConfig = {
   appId: 'com.maintenance.module',
-  appName: 'Maintenance Module',
+  appName: 'GEAR TRACK',
   webDir: 'mobile-shell',
   android: {
     allowMixedContent: false,
