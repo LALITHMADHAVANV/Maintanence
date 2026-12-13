@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNav } from '@/context/NavContext';
+import { GearTrackLogo } from '@/components/layout/GearTrackLogo';
 import { canAccessRoute, normalizeRole } from '@/lib/constants/roles';
 import { departmentMenuGroups } from '@/lib/departmentNavigation';
 import {
@@ -309,6 +310,11 @@ export function Sidebar() {
             title: 'FLOOR ACTIONS',
             items: [
               {
+                label: 'QR Scanner',
+                href: '/dashboard/scanner',
+                icon: QrCode,
+              },
+              {
                 label: 'Part Indents',
                 href: '/dashboard/inventory',
                 icon: Package,
@@ -371,6 +377,11 @@ export function Sidebar() {
           {
             title: 'EQUIPMENT & SPARES',
             items: [
+              {
+                label: 'QR Scanner',
+                href: '/dashboard/scanner',
+                icon: QrCode,
+              },
               {
                 label: 'Equipment Fleet',
                 href: '/dashboard/asset-types',
@@ -568,8 +579,10 @@ export function Sidebar() {
         <div className="flex items-center justify-between">
           <Link href={`/${user?.companySlug || 'sahana'}/dashboard`} className="flex items-center gap-2 group">
             <span className="workspace-brand text-lg font-bold tracking-tight hover:opacity-90 transition font-sans">
-              <span className="workspace-brand-mark" aria-hidden="true">m.</span>
-              <span>maintain</span>
+              <span className="inline-flex items-center justify-center rounded-xl bg-white/95 p-1 shadow-xs shrink-0">
+                <GearTrackLogo size={26} />
+              </span>
+              <span>GEAR TRACK</span>
             </span>
           </Link>
 
@@ -715,9 +728,11 @@ export function Sidebar() {
         <Link
           href={`/${companySlug}/dashboard`}
           className="text-center font-black text-xs text-[#15803d] tracking-tight hover:opacity-90 transition pt-1"
-          title="Asset Maintenance System (Noolezhai)"
+          title="GEAR TRACK"
         >
-          ASSET MODULE
+          <span className="inline-flex items-center justify-center rounded-xl bg-white/95 p-1.5 shadow-xs">
+            <GearTrackLogo size={28} />
+          </span>
         </Link>
 
         {/* Top Notification Bell with unseen counter */}
@@ -834,7 +849,8 @@ export function Sidebar() {
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-1.5">
-            <span className="font-black text-lg tracking-tight text-[#15803d]">Maintenance.</span>
+            <GearTrackLogo size={26} className="shrink-0" />
+            <span className="font-black text-lg tracking-tight text-[#15803d]">GEAR TRACK</span>
           </div>
         </div>
 

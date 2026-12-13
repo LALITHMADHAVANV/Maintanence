@@ -1,0 +1,15 @@
+{
+	"appId": "com.maintenance.module",
+	"appName": "GEAR TRACK",
+	"webDir": "mobile-shell",
+	"android": {
+		"allowMixedContent": false
+	},
+	"server": {
+		"url": "https://maintanence-zeta.vercel.app",
+		"cleartext": false,
+		"allowNavigation": [
+			"maintanence-zeta.vercel.app"
+		]
+	}
+}

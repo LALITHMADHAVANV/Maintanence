@@ -342,3 +342,18 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .skip-navigation:focus { top: 12px; }
 @media (width < 64rem) { .workspace-topbar { gap: 8px; padding: 12px 16px; min-height: 58px; } .workspace-breadcrumb { gap: 8px; } .workspace-unit { display: none; } .workspace-topbar-actions { gap: 8px; } }
 @media print { .workspace-shell main { padding-top: 0; } }
+
+
+/* Shared GEAR TRACK spinning-gear logo loading theme */
+.loading-wave-mark { display: inline-flex; align-items: center; justify-content: center; color: #087f6c; }
+.loading-wave-mark-xl .loading-wave-cube { width: 116px; height: 116px; border-radius: 30px; }
+.loading-wave-mark-sm .loading-wave-cube { width: 34px; height: 34px; border-radius: 10px; }
+.loading-wave-mark-md .loading-wave-cube { width: 48px; height: 48px; border-radius: 14px; }
+.loading-wave-mark-lg .loading-wave-cube { width: 64px; height: 64px; border-radius: 18px; }
+.loading-wave-cube { position: relative; display: grid; place-items: center; background: #e9fbf5; }
+.loading-wave-cube::before { content: ""; position: absolute; inset: -7px; z-index: -1; border: 2px solid rgba(16, 185, 129, .24); border-radius: inherit; animation: loading-wave-ring 1.6s ease-out infinite; }
+.gear-track-logo-gear { transform-origin: 32px 26px; animation: loading-gear-spin 2s linear infinite; }
+.loading-wave-inline { display: inline-block; flex-shrink: 0; }
+@keyframes loading-gear-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes loading-wave-ring { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(1.23); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .loading-wave-cube, .loading-wave-cube::before, .gear-track-logo-gear { animation: none; } }

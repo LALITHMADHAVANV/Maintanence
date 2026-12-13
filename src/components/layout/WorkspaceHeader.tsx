@@ -12,6 +12,7 @@ const titles: Record<string, string> = {
   dashboard: 'Plant overview', 'asset-types': 'Equipment fleet', machines: 'Equipment',
   calendar: 'Team overview', 'pending-actions': 'Pending actions', inventory: 'Spare parts',
   'ppm-scheduler': 'Preventive maintenance', 'mechanic-roster': 'Maintenance team',
+  scanner: 'QR Scanner',
   history: 'Work history', 'asset-log': 'Asset log', messages: 'Notifications',
   settings: 'Settings', kpi: 'Performance', 'floor-tracker': 'Factory floor',
 };

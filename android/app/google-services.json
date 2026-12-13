@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "420649959262",
+    "project_id": "maintenance-module-9c497",
+    "storage_bucket": "maintenance-module-9c497.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:420649959262:android:3afd1ac507ab32632c99cf",
+        "android_client_info": {
+          "package_name": "com.maintenance.module"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDLmBTS1SakYTCZIlHRV5sqL5FUP_5xxwA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

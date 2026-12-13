@@ -43,3 +43,15 @@ next-env.d.ts
 
 # IDE
 .vscode/
+
+# android / gradle / tooling caches & build outputs
+/.android-cache/
+/.gradle-cache/
+/.tooling/
+/artifacts/
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/capacitor-cordova-android-plugins/build/
+/android/.idea/
+/android/local.properties

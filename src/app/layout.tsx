@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Maintenance Module',
+  title: 'GEAR TRACK',
   description: 'Garment Factory Maintenance & Asset Management Suite (Next.js 16, MongoDB & QR Tooling)',
 };
 
