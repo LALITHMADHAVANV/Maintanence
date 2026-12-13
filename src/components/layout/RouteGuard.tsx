@@ -35,7 +35,7 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const navPath = visibleNavItems.find(path => cleanPath === path || (path !== '/dashboard' && cleanPath.startsWith(`${path}/`)));
   const hasConfiguredNav = !navFailed && navPath !== undefined;
   const navReady = !user || navLoadedFor === user.uid;
-  const isCoreTechnicianRoute = isTechnicalRole(userRole) && (cleanPath === '/dashboard/calendar' || cleanPath === '/dashboard/scanner');
+  const isCoreTechnicianRoute = isTechnicalRole(userRole) && (cleanPath === '/dashboard/calendar' || cleanPath === '/dashboard/scanner' || cleanPath === '/dashboard/ppm-scheduler');
   const isAuthorized = canAccessRoute(userRole, pathname) && (isCoreTechnicianRoute || (isInDepartmentMenu && hasConfiguredNav));
 
   useEffect(() => {

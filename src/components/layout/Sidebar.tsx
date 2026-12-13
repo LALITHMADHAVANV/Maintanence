@@ -323,6 +323,11 @@ export function Sidebar() {
                 icon: QrCode,
               },
               {
+                label: 'PPM Tasks',
+                href: '/dashboard/ppm-scheduler',
+                icon: CalendarCheck,
+              },
+              {
                 label: 'Part Indents',
                 href: '/dashboard/inventory',
                 icon: Package,
@@ -523,7 +528,7 @@ export function Sidebar() {
         },
       ];
     };
-    const isCoreTechnicianRoute = (path: string) => isTechnicalRole(currentRole) && (path === '/dashboard/calendar' || path === '/dashboard/scanner');
+    const isCoreTechnicianRoute = (path: string) => isTechnicalRole(currentRole) && (path === '/dashboard/calendar' || path === '/dashboard/scanner' || path === '/dashboard/ppm-scheduler');
     const sections = buildSections().map(section => ({ ...section, items: section.items.filter(item => item.href !== '/dashboard/messages' && canAccessRoute(currentRole, item.href) && (isCoreTechnicianRoute(item.href) || userNavigation.includes(item.href))) }));
     const isVisible = (path: string) => path !== '/dashboard/messages' && canAccessRoute(currentRole, path) && (isCoreTechnicianRoute(path) || (departmentNavigation?.includes(path) && userNavigation.includes(path)));
     const rawSections = departmentNavigation === null ? sections : sections.map(section => ({

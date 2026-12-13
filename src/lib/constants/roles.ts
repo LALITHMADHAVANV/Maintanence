@@ -96,6 +96,7 @@ export function canAccessRoute(rawRole: string | null | undefined, pathname: str
     const mechanicAllowed = [
       '/dashboard/scanner',
       '/dashboard/calendar',
+      '/dashboard/ppm-scheduler',
       '/dashboard/inventory',
       '/dashboard/history',
       '/dashboard/messages',
