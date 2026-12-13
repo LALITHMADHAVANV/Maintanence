@@ -261,22 +261,19 @@ body.plant-command {
   animation: subtle-pulse 1.8s infinite ease-in-out;
 }
 
-/* Shared cube-and-wave loading theme */
+/* Shared GEAR TRACK spinning-gear logo loading theme */
 .loading-wave-mark { display: inline-flex; align-items: center; justify-content: center; color: #087f6c; }
-.loading-wave-mark-xl .loading-wave-cube { width: 84px; height: 84px; border-radius: 22px; }
-.loading-wave-mark-sm .loading-wave-cube { width: 30px; height: 30px; border-radius: 9px; }
-.loading-wave-mark-md .loading-wave-cube { width: 42px; height: 42px; border-radius: 12px; }
-.loading-wave-mark-lg .loading-wave-cube { width: 50px; height: 50px; border-radius: 14px; }
-.loading-wave-mark-xl .loading-wave-cube svg { width: 42px; height: 42px; }
-.loading-wave-cube { position: relative; display: grid; place-items: center; background: #e9fbf5; color: #008b72; animation: loading-cube-wave 1.6s ease-in-out infinite; }
+.loading-wave-mark-xl .loading-wave-cube { width: 88px; height: 88px; border-radius: 24px; }
+.loading-wave-mark-sm .loading-wave-cube { width: 32px; height: 32px; border-radius: 10px; }
+.loading-wave-mark-md .loading-wave-cube { width: 44px; height: 44px; border-radius: 13px; }
+.loading-wave-mark-lg .loading-wave-cube { width: 54px; height: 54px; border-radius: 16px; }
+.loading-wave-cube { position: relative; display: grid; place-items: center; background: #e9fbf5; }
 .loading-wave-cube::before { content: ""; position: absolute; inset: -7px; z-index: -1; border: 2px solid rgba(16, 185, 129, .24); border-radius: inherit; animation: loading-wave-ring 1.6s ease-out infinite; }
-.loading-wave-mark-sm .loading-wave-cube svg { width: 17px; height: 17px; }
-.loading-wave-mark-md .loading-wave-cube svg { width: 22px; height: 22px; }
-.loading-wave-mark-lg .loading-wave-cube svg { width: 26px; height: 26px; }
-.loading-wave-inline { color: #008b72; animation: loading-cube-wave 1.6s ease-in-out infinite; }
-@keyframes loading-cube-wave { 0%, 100% { transform: translateY(1px) rotate(-2deg); } 50% { transform: translateY(-5px) rotate(2deg); } }
+.gear-track-logo-gear { transform-origin: 32px 26px; animation: loading-gear-spin 2s linear infinite; }
+.loading-wave-inline { display: inline-block; flex-shrink: 0; }
+@keyframes loading-gear-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes loading-wave-ring { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(1.23); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .loading-wave-cube, .loading-wave-cube::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .loading-wave-cube, .loading-wave-cube::before, .gear-track-logo-gear { animation: none; } }
 
 /* ==========================================================================
    PRINT STYLING FOR CMMS FACTORY DOCUMENTS, ASSET TAGS & ROSTERS

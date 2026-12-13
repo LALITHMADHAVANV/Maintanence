@@ -27,7 +27,7 @@ export default function DashboardLayout({
           </main>
         </RouteGuard>
         <footer className="bg-white border-t border-slate-200 text-slate-400 text-xs py-3 text-center no-print mt-auto">
-          <p>Maintenance Module</p>
+          <p>GEAR TRACK</p>
         </footer>
       </div>
     </div>
