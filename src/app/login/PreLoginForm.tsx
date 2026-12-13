@@ -5,7 +5,6 @@ import { Wrench, User, Lock, Eye, EyeOff, ArrowRight, Shield } from 'lucide-reac
 import { LoadingWaveIcon } from '@/components/layout/PageLoadingIndicator';
 import { GearTrackLogo } from '@/components/layout/GearTrackLogo';
 import { useAuth } from '@/context/AuthContext';
-import { GearTrackLogo } from '@/components/layout/GearTrackLogo';
 
 export function PreLoginForm({ companySlug }: { companySlug?: string }) {
   const { loginWithEmail } = useAuth();
