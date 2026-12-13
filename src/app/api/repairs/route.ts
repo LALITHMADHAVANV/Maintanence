@@ -1,10 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { getDatabase, TenantError } from '@/lib/mongodb';
 import { RepairTicket } from '@/types/cmms';
 import { sendTelegramAlert } from '@/lib/services/telegramService';
 import { transferRepairToService } from '@/lib/services/serviceRepairService';
 import { canFollowServiceRepairs } from '@/lib/serviceRepairs';
 import { normalizeRole } from '@/lib/constants/roles';
+import { notifyBreakdownPush, notifyTicketAssignedPush, sendCompanyPushNotification } from '@/lib/services/pushNotificationService';
 
 export async function GET(req: Request) {
   try {
@@ -68,6 +69,31 @@ export async function POST(req: Request) {
 
     // 3. Trigger Telegram notification for new breakdown tickets (routed by Unit with Attender)
     if (ticket.status === 'PENDING' || !ticket.resolvedAt) {
+      const actorId = db.sessionUser?.uid;
+      const machineObj = machine as Record<string, unknown> | null;
+      const ticketObj = ticket as unknown as Record<string, unknown>;
+      const pushUnit = ticket.unit || (typeof machineObj?.unit === 'string' ? machineObj.unit : 'UNIT - 1');
+      const pushAttender = ticket.attendedBy || (typeof ticketObj.assignedTo === 'string' ? ticketObj.assignedTo : undefined);
+      const pushLine = ticket.line || (typeof machineObj?.currentLine === 'string' ? machineObj.currentLine : 'Floor');
+
+
+      const pushIssue = ticket.faultCategory || ticket.faultDetails || 'Breakdown reported';
+      after(async () => {
+        try {
+          await notifyBreakdownPush(db, {
+            ticketId: ticket.id,
+            machineId: ticket.machineId,
+            line: pushLine,
+            unit: pushUnit,
+            urgency: ticket.urgency,
+            issue: pushIssue,
+            assignedTo: pushAttender,
+            actorId,
+          });
+        } catch (error) {
+          console.warn('Error sending native push notification for new breakdown:', error);
+        }
+      });
       try {
         const targetUnit = ticket.unit || (machine as any)?.unit || 'UNIT - 1';
         const attender = ticket.attendedBy || (ticket as any).assignedTo || undefined;
@@ -138,6 +164,22 @@ export async function PATCH(req: Request) {
           issue: `${existingTicket.faultDetails || existingTicket.faultCategory}. Repair due: ${dueDate}. Senior mechanic follow-up required.`,
         });
       } catch (error) { console.warn('Service transfer Telegram alert failed:', error); }
+      const actorId = db.sessionUser?.uid;
+      after(async () => {
+        try {
+          await notifyTicketAssignedPush(db, {
+            ticketId: String(id),
+            machineId: machine.id,
+            unit: machine.unit,
+            assigneeName: serviceMechanic.name,
+            assigneeId: serviceMechanic.uid ? String(serviceMechanic.uid) : undefined,
+            actorId,
+            serviceDueDate: dueDate,
+          });
+        } catch (error) {
+          console.warn('Error sending native push notification for service transfer:', error);
+        }
+      });
       return NextResponse.json({ success: true, message: 'Machine transferred to service station.', repairDueDate: dueDate });
     }
 
@@ -184,6 +226,23 @@ export async function PATCH(req: Request) {
     if ((updates.attendedBy || updates.assignedTo) && updates.status !== 'IN_PROGRESS' && updates.status !== 'COMPLETED' && updates.status !== 'REJECTED') {
       const assignedTo = updates.attendedBy || updates.assignedTo;
       if (assignedTo !== (existingTicket?.attendedBy || existingTicket?.assignedTo)) {
+        const actorId = db.sessionUser?.uid;
+        const pushUnit = existingTicket?.unit || updates.unit;
+        const pushLine = existingTicket?.line || updates.line || 'Floor';
+        after(async () => {
+          try {
+            await notifyTicketAssignedPush(db, {
+              ticketId: String(id),
+              machineId,
+              line: pushLine,
+              unit: pushUnit,
+              assigneeName: assignedTo,
+              actorId,
+            });
+          } catch (error) {
+            console.warn('Error sending native push notification for ticket assignment:', error);
+          }
+        });
         try {
           await sendTelegramAlert({
             companySlug: db.tenant, appUrl: new URL(req.url).origin,
@@ -229,7 +288,7 @@ export async function PATCH(req: Request) {
     }
 
     // 2. If ticket is marked COMPLETED, restore machine to ACTIVE and dispatch resolved alert
-    if (updates.status === 'COMPLETED') {
+    if (updates.status === 'COMPLETED' && existingTicket?.status !== 'COMPLETED') {
       try {
         if (machineId) {
           await db.rawCollection('machines').updateOne(
@@ -294,6 +353,25 @@ export async function PATCH(req: Request) {
       } catch (err) {
         console.warn('Error sending Telegram resolution alert:', err);
       }
+
+      const actor = db.sessionUser;
+      const pushTicket = existingTicket;
+      after(async () => {
+        try {
+          const ticket = pushTicket || await db.rawCollection('repair_tickets').findOne({ $or: [{ id }, { ticketId: id }] });
+          await sendCompanyPushNotification(db, actor?.uid, {
+            title: 'Repair work completed',
+            body: `${ticket?.machineId || machineId || 'Machine'} repair ${id} was completed by ${updates.attendedBy || actor?.name || 'a mechanic'}.`,
+            data: {
+              type: 'REPAIR_COMPLETED',
+              ticketId: String(id),
+              url: `/${db.tenant}/dashboard/messages`,
+            },
+          });
+        } catch (error) {
+          console.warn('Error sending native push notification for completed repair:', error);
+        }
+      });
     }
 
     // 3. If ticket is marked REJECTED, restore machine to ACTIVE and dispatch rejection alert

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f7fc">
+<title>Factory Maintenance Module — Company Workflow</title>
+<style>
+:root{--bg:#f4f7fc;--surface:#fff;--soft:#edf4f8;--ink:#12233e;--mute:#61718a;--line:#dce5ef;--navy:#12304d;--teal:#087f72;--mint:#52d0aa;--blue:#368bea;--red:#dc5263;--amber:#dd9b27;--shadow:0 16px 42px rgba(18,35,62,.09);--cap:rgba(255,255,255,.96)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",Arial,sans-serif;overflow:hidden}
+h1,h2,h3,.display{font-family:"Segoe UI",Arial,sans-serif;letter-spacing:-.035em}
+#deck{position:absolute;inset:0}
+.slide{position:absolute;inset:0;padding:7vh 7vw 17vh;display:flex;flex-direction:column;justify-content:center;transform:translateY(100%);opacity:0;transition:transform .85s cubic-bezier(.22,1,.36,1),opacity .7s ease;pointer-events:none;overflow:auto}
+.slide.on{transform:none;opacity:1;pointer-events:auto}
+.slide.past{transform:translateY(-100%);opacity:0}
+.tag{display:inline-block;font-size:clamp(11px,.95vw,14px);font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);margin-bottom:1.6vh}
+h2{font-size:clamp(32px,4.2vw,64px);line-height:1.04;color:var(--ink);max-width:22ch}
+h2 em{font-style:normal;color:var(--teal)}
+.lead{color:var(--mute);font-size:clamp(15px,1.35vw,21px);line-height:1.55;max-width:64ch;margin-top:1.8vh}
+.a{opacity:0;transform:translateY(28px);transition:opacity .55s ease,transform .7s cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--d,0)*.09s + .12s)}
+.on .a{opacity:1;transform:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:3vh}
+.tile{padding:22px;min-width:0}
+.tile .icon{font-size:28px}
+.tile h3{font-size:clamp(16px,1.35vw,21px);color:var(--navy);margin-top:12px}
+.tile p{color:var(--mute);font-size:clamp(13px,1.02vw,16px);line-height:1.5;margin-top:8px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:3vh;align-items:stretch}
+.step{position:relative;padding:22px 18px;min-width:0}
+.step .n{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:var(--navy);color:#fff;font-size:19px;font-weight:800;margin-bottom:16px}
+.step h3{font-size:clamp(15px,1.25vw,19px);color:var(--navy)}
+.step p{color:var(--mute);font-size:clamp(12px,.98vw,15px);line-height:1.48;margin-top:8px}
+.step:after{content:"";position:absolute;right:-12px;top:43px;width:10px;height:2px;background:var(--mint)}
+.step:last-child:after{display:none}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:3vh}
+.panel{padding:24px;min-width:0}
+.panel h3{font-size:clamp(17px,1.4vw,22px);color:var(--navy);margin-bottom:14px}
+.list{display:grid;gap:10px}
+.list li{list-style:none;padding:12px 14px;border:1px solid var(--line);background:#fff;border-radius:13px;font-size:clamp(13px,1vw,16px);line-height:1.4}
+.list li b{color:var(--navy)}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:7px 12px;font-size:12px;font-weight:800;background:#e8f7f2;color:#167964}
+.badge.red{background:#fff0f1;color:#bd3e50}
+.badge.amber{background:#fff6e6;color:#9a6711}
+.badge.blue{background:#edf4ff;color:#3269b3}
+.timeline{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:3vh}
+.timeline article{padding:18px 15px;border-top:4px solid var(--mint);border-radius:14px;background:#fff;box-shadow:var(--shadow)}
+.timeline small{font-weight:800;color:var(--teal);letter-spacing:.08em;text-transform:uppercase}
+.timeline h3{font-size:clamp(14px,1.1vw,17px);margin-top:9px}
+.timeline p{font-size:clamp(12px,.9vw,14px);color:var(--mute);line-height:1.4;margin-top:6px}
+.outcome{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:3vh}
+.outcome article{padding:20px;border-radius:18px;background:linear-gradient(145deg,#fff,#eef8f5);border:1px solid #d5e9e3}
+.outcome strong{display:block;color:var(--teal);font-size:clamp(15px,1.2vw,19px)}
+.outcome span{display:block;color:var(--mute);font-size:clamp(12px,.95vw,15px);margin-top:7px;line-height:1.4}
+.hero{display:grid;grid-template-columns:.95fr 1.05fr;gap:4vw;align-items:center}
+.hero h1{font-size:clamp(42px,6.2vw,94px);line-height:.98;color:var(--ink);max-width:10ch}
+.hero h1 em{font-style:normal;color:var(--teal)}
+.hero .lead{max-width:38ch}
+.hero-visual{min-height:48vh;display:grid;place-items:center;position:relative}
+.ring{width:min(360px,30vw);aspect-ratio:1;border:18px solid #dcece7;border-top-color:var(--mint);border-right-color:var(--teal);border-radius:50%;display:grid;place-items:center;position:relative}
+.ring:before,.ring:after{content:"";position:absolute;border-radius:50%;border:1px dashed #c9d9d4;inset:-48px}
+.ring:after{inset:-90px;opacity:.65}
+.ring div{text-align:center}
+.ring strong{font-size:clamp(46px,6vw,82px);color:var(--navy)}
+.ring span{display:block;font-size:13px;font-weight:800;letter-spacing:.13em;color:var(--teal)}
+.hero-chip{position:absolute;padding:12px 16px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);font-size:13px;font-weight:800}
+.hero-chip.c1{top:12%;left:0}.hero-chip.c2{top:28%;right:0}.hero-chip.c3{bottom:20%;left:4%}.hero-chip.c4{bottom:5%;right:5%}
+.brand{position:fixed;top:16px;left:20px;z-index:20;display:flex;align-items:center;gap:9px;background:var(--cap);border:1px solid var(--line);border-radius:99px;padding:8px 14px;box-shadow:var(--shadow);font-size:13px;font-weight:800}
+.brand i{width:23px;height:23px;border-radius:8px;background:linear-gradient(135deg,var(--navy),var(--teal));display:grid;place-items:center;color:#fff;font-style:normal;font-size:12px}
+#dots{position:fixed;right:20px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:20}
+#dots button{width:11px;height:11px;border-radius:50%;border:2px solid var(--teal);background:transparent;cursor:pointer;padding:0}
+#dots button.on{background:var(--teal);transform:scale(1.2)}
+.controls{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:22;display:flex;align-items:center;gap:5px;padding:7px 10px;background:var(--cap);border:1px solid var(--line);border-radius:999px;box-shadow:var(--shadow)}
+.controls button{border:0;background:transparent;color:var(--ink);font:700 13px "Segoe UI",Arial,sans-serif;padding:8px 11px;border-radius:999px;cursor:pointer}
+.controls button:hover{background:var(--soft)}
+#count{font:700 12px ui-monospace,monospace;color:var(--mute);min-width:58px;text-align:center}
+#caption{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);width:min(900px,88vw);z-index:21;padding:13px 20px;text-align:center;background:var(--cap);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);font-size:clamp(13px,1vw,16px);line-height:1.45;font-weight:600;transition:opacity .25s}
+#caption.hidden{opacity:0;pointer-events:none}
+#start{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:radial-gradient(circle at 75% 30%,#e0f5ef,transparent 35%),linear-gradient(135deg,#fff,#f1f5fb)}
+#start.gone{opacity:0;pointer-events:none;transition:opacity .55s}
+#start .mark{width:72px;height:72px;border-radius:24px;background:linear-gradient(135deg,var(--navy),var(--teal));color:#fff;display:grid;place-items:center;font-size:30px;font-weight:900;margin-bottom:22px}
+#start h2{max-width:18ch;font-size:clamp(34px,5vw,68px)}
+#start p{max-width:62ch;color:var(--mute);font-size:clamp(15px,1.25vw,19px);line-height:1.5;margin:16px auto 24px}
+#go{border:0;border-radius:999px;padding:15px 32px;background:linear-gradient(135deg,var(--navy),var(--teal));color:#fff;font-size:16px;font-weight:800;cursor:pointer;box-shadow:0 14px 30px #12304d30}
+#start small{color:var(--mute);margin-top:16px}
+.flowline{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:2vh}
+.flowline span{padding:10px 14px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:clamp(12px,.95vw,15px);font-weight:800}
+.flowline b{color:var(--teal);font-size:20px}
+.footnote{margin-top:2vh;color:var(--mute);font-size:12px}
+@media(max-width:850px){
+  .slide{padding:6vh 6vw 20vh}
+  .hero,.split{grid-template-columns:1fr}
+  .hero-visual{min-height:28vh}
+  .ring{width:min(210px,50vw);border-width:12px}
+  .ring:before{inset:-24px}.ring:after{inset:-48px}
+  .hero-chip{font-size:11px;padding:8px 10px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .step:after{display:none}
+  .timeline{grid-template-columns:1fr 1fr}
+  .outcome{grid-template-columns:1fr 1fr}
+  #dots{display:none}
+}
+@media(max-width:520px){
+  .grid,.flow,.timeline,.outcome{grid-template-columns:1fr}
+  .slide{padding:7vh 6vw 21vh}
+  .controls{gap:0;padding:5px}
+  .controls button{padding:8px}
+  #caption{bottom:72px}
+  .hero-chip.c2{right:-2%}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="brand"><i>M</i> COMPANY WORKFLOW</div>
+<main id="deck">
+  <section class="slide" data-cap="Welcome. This presentation follows a garment factory's maintenance workflow, from asset setup and daily preventive care to breakdown response, parts approval, repair history and management review.">
+    <div class="hero">
+      <div>
+        <span class="tag a">Maintenance module · company workflow</span>
+        <h1 class="a" style="--d:1">Keep the floor <em>running.</em></h1>
+        <p class="lead a" style="--d:2">A practical, step-by-step workflow for managing factory assets, preventive maintenance, breakdowns, spare parts and approvals in one CMMS.</p>
+        <div class="flowline a" style="--d:3"><span>Plan</span><b>→</b><span>Maintain</span><b>→</b><span>Improve</span></div>
+      </div>
+      <div class="hero-visual a" style="--d:2">
+        <div class="ring"><div><strong>360°</strong><span>ASSET CARE</span></div></div>
+        <span class="hero-chip c1">🏭 Factory assets</span><span class="hero-chip c2">🛠 Work orders</span>
+        <span class="hero-chip c3">📦 Spare parts</span><span class="hero-chip c4">📊 Live reporting</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-cap="The workflow connects the people who operate the equipment with maintenance, stores and management. Access is role-based and scoped to the user's company and assigned unit.">
+    <span class="tag a">01 · People and ownership</span>
+    <h2 class="a" style="--d:1">One workflow, <em>clear owners</em></h2>
+    <p class="lead a" style="--d:2">Each team contributes at the point where it has the right information or authority.</p>
+    <div class="grid">
+      <article class="card tile a" style="--d:3"><div class="icon">👷</div><h3>Operator / reporter</h3><p>Identifies a fault on the floor and reports the affected machine, issue and urgency.</p></article>
+      <article class="card tile a" style="--d:4"><div class="icon">🧰</div><h3>Mechanic / electrician</h3><p>Attends jobs, records work performed, uses compatible spares and completes maintenance checks.</p></article>
+      <article class="card tile a" style="--d:5"><div class="icon">🧭</div><h3>Supervisor / senior mechanic</h3><p>Prioritizes and assigns work, monitors the queue and coordinates technicians across the floor.</p></article>
+      <article class="card tile a" style="--d:6"><div class="icon">📦</div><h3>Store team</h3><p>Reviews requisitions, maintains stock visibility and records part fulfillment and issue activity.</p></article>
+      <article class="card tile a" style="--d:7"><div class="icon">✅</div><h3>Manager / CEO</h3><p>Reviews the approvals assigned to their level, especially urgent and critical requests.</p></article>
+      <article class="card tile a" style="--d:8"><div class="icon">📈</div><h3>Asset / plant leadership</h3><p>Uses machine records, downtime, repair history and KPI views to guide decisions.</p></article>
+    </div>
+  </section>
+
+  <section class="slide" data-cap="Step one: users sign in to their company workspace. The module normalizes their role and scopes relevant data to the company and plant unit, then presents the dashboards and actions for that role.">
+    <span class="tag a">02 · Start at the company workspace</span>
+    <h2 class="a" style="--d:1">Step 1 — Sign in &amp; <em>set your scope</em></h2>
+    <div class="split">
+      <article class="card panel a" style="--d:2"><h3>What happens</h3><ul class="list"><li><b>Sign in</b> to the correct company workspace.</li><li><b>Confirm role and unit</b> so the dashboard shows the right work and equipment.</li><li><b>Open role-specific tools</b> for plant operations, mechanics, stores or leadership.</li></ul></article>
+      <article class="card panel a" style="--d:3"><h3>What the team sees</h3><ul class="list"><li>Mechanics see assigned and open work plus maintenance tasks.</li><li>Stores see inventory, low-stock indicators and requisitions.</li><li>Leaders see approvals, fleet status and performance summaries.</li></ul></article>
+    </div>
+    <p class="footnote a" style="--d:4">Company and role access are enforced by the application; users should work only in their assigned workspace.</p>
+  </section>
+
+  <section class="slide" data-cap="Step two: create the machine or asset record before it enters the maintenance lifecycle. Capture its identity, type, location, ownership and relevant specifications. Print the QR asset tag so floor staff can open the correct record quickly.">
+    <span class="tag a">03 · Build the asset register</span>
+    <h2 class="a" style="--d:1">Step 2 — Register the asset &amp; <em>tag it</em></h2>
+    <div class="flow">
+      <article class="card step a" style="--d:2"><div class="n">1</div><h3>Create the record</h3><p>Assign a unique asset ID and record machine type, brand, model and purchase details.</p></article>
+      <article class="card step a" style="--d:3"><div class="n">2</div><h3>Set its location</h3><p>Choose company, unit, department, line, zone and station; add operator details when known.</p></article>
+      <article class="card step a" style="--d:4"><div class="n">3</div><h3>Print a QR tag</h3><p>Attach the machine label where floor staff can scan it reliably.</p></article>
+      <article class="card step a" style="--d:5"><div class="n">4</div><h3>Keep records current</h3><p>Update status and location when the asset moves, enters service or is retired.</p></article>
+    </div>
+    <div class="flowline a" style="--d:6"><span>Machine identity</span><b>→</b><span>Location &amp; ownership</span><b>→</b><span>QR access</span><b>→</b><span>Traceable history</span></div>
+  </section>
+
+  <section class="slide" data-cap="Step three: plan preventive maintenance using recurring schedules. Assign the technician and due date, then the team completes the checklist, notes, duration and proof as required. The schedule status and service history are updated.">
+    <span class="tag a">04 · Prevent breakdowns</span>
+    <h2 class="a" style="--d:1">Step 3 — Schedule <em>preventive care</em></h2>
+    <p class="lead a" style="--d:2">Use the PPM scheduler to set recurring service before the machine fails.</p>
+    <div class="timeline">
+      <article class="a" style="--d:3"><small>Plan</small><h3>Choose frequency</h3><p>Set weekly, monthly or six-month service intervals.</p></article>
+      <article class="a" style="--d:4"><small>Assign</small><h3>Name an owner</h3><p>Assign a mechanic and track the next due date.</p></article>
+      <article class="a" style="--d:5"><small>Inspect</small><h3>Use the checklist</h3><p>Scan the machine and complete the applicable maintenance activities.</p></article>
+      <article class="a" style="--d:6"><small>Record</small><h3>Add notes &amp; proof</h3><p>Capture technician notes, duration and completion evidence where needed.</p></article>
+      <article class="a" style="--d:7"><small>Review</small><h3>Update service history</h3><p>Mark the task complete and keep the next service visible.</p></article>
+    </div>
+  </section>
+
+  <section class="slide" data-cap="Step four: when a machine fails, the floor reporter scans its QR code or opens the mobile scan page. They report the fault category, details and urgency, and the system creates a repair ticket linked to that asset.">
+    <span class="tag a">05 · Breakdown reporting</span>
+    <h2 class="a" style="--d:1">Step 4 — Scan, report &amp; <em>create a ticket</em></h2>
+    <div class="split">
+      <article class="card panel a" style="--d:2"><h3>Reporter captures</h3><ul class="list"><li><b>Machine identity</b> from its QR code.</li><li><b>Fault category</b> and a clear description of what happened.</li><li><b>Urgency</b> as critical or warning, so the team can prioritize.</li><li><b>Optional notes</b> that help the mechanic prepare before arrival.</li></ul></article>
+      <article class="card panel a" style="--d:3"><h3>System creates</h3><ul class="list"><li>A repair work order with a unique ticket ID.</li><li>A link to the affected machine, line and unit.</li><li>A new item in the maintenance queue and relevant dashboards.</li><li>A record that can be followed through completion and history.</li></ul></article>
+    </div>
+    <div class="flowline a" style="--d:4"><span>QR scan</span><b>→</b><span>Fault details</span><b>→</b><span>Urgency</span><b>→</b><span>Repair ticket</span></div>
+  </section>
+
+  <section class="slide" data-cap="Step five: supervisors and senior mechanics monitor the live queue, sort out critical work first, and assign attendance. The shift calendar helps the team understand when jobs are due and who is available.">
+    <span class="tag a">06 · Triage &amp; dispatch</span>
+    <h2 class="a" style="--d:1">Step 5 — Prioritize &amp; <em>assign the work</em></h2>
+    <div class="flow">
+      <article class="card step a" style="--d:2"><div class="n">1</div><h3>Review the queue</h3><p>Check new tickets, affected machine, reported issue and current status.</p></article>
+      <article class="card step a" style="--d:3"><div class="n">2</div><h3>Set order of response</h3><p>Use urgency and production impact to focus attention on critical breakdowns.</p></article>
+      <article class="card step a" style="--d:4"><div class="n">3</div><h3>Assign attendance</h3><p>Route the work to an available mechanic or technical role.</p></article>
+      <article class="card step a" style="--d:5"><div class="n">4</div><h3>Track the shift</h3><p>Use the calendar and dashboard to follow active, pending and completed jobs.</p></article>
+    </div>
+    <div class="flowline a" style="--d:6"><span class="badge red">CRITICAL · immediate attention</span><span class="badge amber">WARNING · prioritize in queue</span></div>
+  </section>
+
+  <section class="slide" data-cap="Step six: before starting a repair, the technician reviews the asset and chooses compatible spare parts where needed. Starting the ticket records attendance and the selected parts through the repair workflow.">
+    <span class="tag a">07 · Mechanic attends</span>
+    <h2 class="a" style="--d:1">Step 6 — Prepare parts &amp; <em>start the repair</em></h2>
+    <div class="split">
+      <article class="card panel a" style="--d:2"><h3>Before work begins</h3><ul class="list"><li>Review the asset dossier and previous repair history.</li><li>Check the reported fault and confirm machine location.</li><li>Select compatible spare parts and quantities if required.</li><li>Start the work order so the job moves into active work.</li></ul></article>
+      <article class="card panel a" style="--d:3"><h3>During repair</h3><ul class="list"><li>Inspect the equipment and identify the root cause.</li><li>Apply the corrective action and record parts used.</li><li>Keep the ticket status and downtime information current.</li><li>Escalate a missing part or additional approval need through the right request route.</li></ul></article>
+    </div>
+    <p class="footnote a" style="--d:4">The module maps compatible spares to machine types and carries parts usage into repair and store records.</p>
+  </section>
+
+  <section class="slide" data-cap="Step seven: when the work is complete, the mechanic records the root cause, corrective action, downtime, costs and any proof image. The ticket is resolved and the machine's maintenance history and performance reporting can reflect the completed repair.">
+    <span class="tag a">08 · Close the work order</span>
+    <h2 class="a" style="--d:1">Step 7 — Document the fix &amp; <em>close the ticket</em></h2>
+    <div class="grid">
+      <article class="card tile a" style="--d:2"><div class="icon">🔎</div><h3>Root cause</h3><p>Describe the issue identified so repeat failures can be understood.</p></article>
+      <article class="card tile a" style="--d:3"><div class="icon">🛠️</div><h3>Corrective action</h3><p>Record the repair performed and parts used for this work order.</p></article>
+      <article class="card tile a" style="--d:4"><div class="icon">⏱️</div><h3>Downtime &amp; cost</h3><p>Capture downtime and repair, labor and parts costs for analysis.</p></article>
+      <article class="card tile a" style="--d:5"><div class="icon">📷</div><h3>Proof of completion</h3><p>Attach a repair image when required by the work process.</p></article>
+      <article class="card tile a" style="--d:6"><div class="icon">✅</div><h3>Resolve ticket</h3><p>Complete the work order so it leaves the open queue.</p></article>
+      <article class="card tile a" style="--d:7"><div class="icon">📚</div><h3>Preserve the record</h3><p>Keep the repair connected to the asset's timeline and reports.</p></article>
+    </div>
+  </section>
+
+  <section class="slide" data-cap="The spare-parts request process has different routes. Routine monthly indents gather planned items. Urgent needs follow manager approval. Critical requests go to CEO approval. After review, stores process and record the fulfillment.">
+    <span class="tag a">09 · Spare parts &amp; approvals</span>
+    <h2 class="a" style="--d:1">Step 8 — Request parts through <em>the right approval path</em></h2>
+    <div class="grid">
+      <article class="card tile a" style="--d:2"><span class="badge blue">ROUTINE</span><h3>Monthly indent</h3><p>Build a planned multi-item request for recurring or upcoming stock needs.</p><p><b>Next:</b> store review and monthly procurement / fulfillment workflow.</p></article>
+      <article class="card tile a" style="--d:3"><span class="badge amber">URGENT</span><h3>Manager fast-track</h3><p>Submit a shift-critical need with the machine, line and justification.</p><p><b>Next:</b> manager approval, then store processing.</p></article>
+      <article class="card tile a" style="--d:4"><span class="badge red">CRITICAL</span><h3>CEO approval</h3><p>Use for critical breakdown or high-impact component requests.</p><p><b>Next:</b> CEO review, then store processing.</p></article>
+    </div>
+    <div class="flowline a" style="--d:5"><span>Request &amp; justify</span><b>→</b><span>Approval by tier</span><b>→</b><span>Store fulfills</span><b>→</b><span>Issue is recorded</span></div>
+  </section>
+
+  <section class="slide" data-cap="Step nine: stores review requests and fulfill approved parts. Live stock and minimum thresholds help identify low inventory. Parts used against repairs also feed the store issue ledger, tying consumption back to a work order and machine.">
+    <span class="tag a">10 · Stores &amp; inventory control</span>
+    <h2 class="a" style="--d:1">Step 9 — Fulfill, issue &amp; <em>watch stock</em></h2>
+    <div class="split">
+      <article class="card panel a" style="--d:2"><h3>Store team's daily flow</h3><ul class="list"><li>Open the store inbox and review pending requests.</li><li>Confirm approval status, requested quantity and destination.</li><li>Fulfill the request and record issue details.</li><li>Monitor on-hand stock against minimum thresholds and restock needs.</li></ul></article>
+      <article class="card panel a" style="--d:3"><h3>Connected inventory history</h3><ul class="list"><li>Track SKU, part type, compatibility, quantity and unit cost.</li><li>Relate repair consumption to work order, machine and technician.</li><li>Use low-stock indicators to plan replenishment.</li><li>Review the issue ledger and old-part return status where applicable.</li></ul></article>
+    </div>
+  </section>
+
+  <section class="slide" data-cap="Alongside breakdown response, teams can complete scheduled PPM and record sign-off from the machine QR workflow. Asset relocation requests and movement history keep the location record accurate when production needs change.">
+    <span class="tag a">11 · Keep assets healthy &amp; traceable</span>
+    <h2 class="a" style="--d:1">Step 10 — Maintain, move &amp; <em>preserve history</em></h2>
+    <div class="grid">
+      <article class="card tile a" style="--d:2"><div class="icon">🗓️</div><h3>Complete PPM</h3><p>Carry out the assigned checklist, enter technician notes and duration, and sign off the schedule.</p></article>
+      <article class="card tile a" style="--d:3"><div class="icon">🔁</div><h3>Relocate equipment</h3><p>Request or record a move between units, lines, stations or work areas with its reason.</p></article>
+      <article class="card tile a" style="--d:4"><div class="icon">🧾</div><h3>Keep an audit trail</h3><p>Review machine status, previous location, repair activity and service records over time.</p></article>
+    </div>
+    <div class="flowline a" style="--d:5"><span>Inspect</span><b>→</b><span>Sign off</span><b>·</b><span>Move with reason</span><b>→</b><span>History retained</span></div>
+  </section>
+
+  <section class="slide" data-cap="Step eleven: supervisors and leaders review live dashboards, downtime trends, machine health, open work, PPM status, spare consumption and requisition approvals. The goal is to use the record to improve response and prevent repeat failures.">
+    <span class="tag a">12 · Review &amp; improve</span>
+    <h2 class="a" style="--d:1">Step 11 — Turn records into <em>better decisions</em></h2>
+    <div class="timeline">
+      <article class="a" style="--d:2"><small>Daily</small><h3>Clear the queue</h3><p>Review critical tickets, unattended work and upcoming PPM.</p></article>
+      <article class="a" style="--d:3"><small>Weekly</small><h3>Check equipment health</h3><p>Identify repeated faults, high downtime and overdue service.</p></article>
+      <article class="a" style="--d:4"><small>Monthly</small><h3>Plan parts and spend</h3><p>Review monthly indents, stock levels and approval status.</p></article>
+      <article class="a" style="--d:5"><small>Ongoing</small><h3>Improve response</h3><p>Use work history to prioritize corrective and preventive action.</p></article>
+      <article class="a" style="--d:6"><small>Leadership</small><h3>Track outcomes</h3><p>Use KPI and executive views to guide plant maintenance priorities.</p></article>
+    </div>
+    <div class="outcome a" style="--d:7"><article><strong>Less uncertainty</strong><span>One place to see asset and work status.</span></article><article><strong>Clear ownership</strong><span>Every job has a reporter and attending team.</span></article><article><strong>Controlled requests</strong><span>Parts follow the appropriate approval route.</span></article><article><strong>Learning history</strong><span>Repairs and downtime inform future maintenance.</span></article></div>
+  </section>
+
+  <section class="slide" data-cap="That is the company's maintenance workflow: register the asset, plan preventive care, report and prioritize faults, repair with controlled parts, document the outcome, then review and improve.">
+    <div style="text-align:center">
+      <span class="tag a">Company maintenance workflow</span>
+      <h2 class="a" style="--d:1;margin:0 auto">From a machine record to <em>reliable production</em></h2>
+      <p class="lead a" style="--d:2;margin:2vh auto 0">Register → Plan → Report → Assign → Repair → Approve &amp; fulfill → Review</p>
+      <div class="outcome a" style="--d:3;text-align:left;max-width:1100px;margin:4vh auto 0">
+        <article><strong>Operator</strong><span>Reports problems early with asset context.</span></article>
+        <article><strong>Maintenance</strong><span>Owns attendance, repair quality and service sign-off.</span></article>
+        <article><strong>Stores &amp; approvers</strong><span>Keep part requests visible, reviewed and traceable.</span></article>
+        <article><strong>Leadership</strong><span>Uses trends and history to improve plant readiness.</span></article>
+      </div>
+      <p class="footnote a" style="--d:4">Maintenance Module · Garment factory asset and maintenance management</p>
+    </div>
+  </section>
+</main>
+<div id="dots" aria-label="Slide navigation"></div>
+<div id="caption" role="status" aria-live="polite"></div>
+<div class="controls" aria-label="Presentation controls">
+  <button id="prev" title="Previous slide (Up arrow)">▲</button>
+  <span id="count">1 / 13</span>
+  <button id="next" title="Next slide (Down arrow)">▼</button>
+  <button id="voice" title="Read slide aloud (V)">🔊</button>
+  <button id="cc" title="Toggle captions (C)">CC</button>
+  <button id="full" title="Toggle full screen (F)">⛶</button>
+</div>
+<div id="start">
+  <div class="mark">M</div>
+  <h2>Factory maintenance, <em>step by step</em></h2>
+  <p>A company workflow presentation for the Maintenance Module — from registering assets and planning service to breakdown repair, parts approvals and performance review.</p>
+  <button id="go">▶ &nbsp; Start presentation</button>
+  <small>Use the arrow keys, mouse wheel or swipe to move between slides · V voice · C captions · F full screen</small>
+</div>
+<script>
+(() => {
+  const slides = [...document.querySelectorAll('.slide')];
+  const dots = document.getElementById('dots');
+  const count = document.getElementById('count');
+  const caption = document.getElementById('caption');
+  const controls = document.querySelector('.controls');
+  let current = 0;
+  let started = false;
+  let captionsOn = true;
+  let wheelLock = false;
+  slides.forEach((slide, i) => {
+    const dot = document.createElement('button');
+    dot.title = `Go to slide ${i + 1}`;
+    dot.setAttribute('aria-label', dot.title);
+    dot.addEventListener('click', () => go(i));
+    dots.appendChild(dot);
+  });
+  const dotButtons = [...dots.querySelectorAll('button')];
+  function go(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((slide, i) => {
+      slide.classList.toggle('on', i === current);
+      slide.classList.toggle('past', i < current);
+    });
+    dotButtons.forEach((dot, i) => dot.classList.toggle('on', i === current));
+    count.textContent = `${current + 1} / ${slides.length}`;
+    caption.textContent = slides[current].dataset.cap || '';
+    caption.classList.toggle('hidden', !captionsOn);
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+  }
+  function start() {
+    if (started) return;
+    started = true;
+    document.getElementById('start').classList.add('gone');
+    go(0);
+  }
+  document.getElementById('go').addEventListener('click', start);
+  document.getElementById('prev').addEventListener('click', () => go(current - 1));
+  document.getElementById('next').addEventListener('click', () => go(current + 1));
+  document.getElementById('cc').addEventListener('click', () => {
+    captionsOn = !captionsOn;
+    caption.classList.toggle('hidden', !captionsOn);
+  });
+  document.getElementById('voice').addEventListener('click', () => {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(slides[current].dataset.cap || '');
+    utterance.rate = .96;
+    speechSynthesis.speak(utterance);
+  });
+  document.getElementById('full').addEventListener('click', () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'ArrowDown' || event.key === 'PageDown' || event.key === ' ') {
+      event.preventDefault();
+      if (!started) start(); else go(current + 1);
+    } else if (event.key === 'ArrowUp' || event.key === 'PageUp') {
+      event.preventDefault();
+      if (started) go(current - 1);
+    } else if (event.key.toLowerCase() === 'v' && started) {
+      document.getElementById('voice').click();
+    } else if (event.key.toLowerCase() === 'c' && started) {
+      document.getElementById('cc').click();
+    } else if (event.key.toLowerCase() === 'f' && started) {
+      document.getElementById('full').click();
+    } else if (event.key === 'Escape' && 'speechSynthesis' in window) {
+      speechSynthesis.cancel();
+    }
+  });
+  document.addEventListener('wheel', event => {
+    if (!started || wheelLock || Math.abs(event.deltaY) < 20) return;
+    wheelLock = true;
+    go(current + (event.deltaY > 0 ? 1 : -1));
+    setTimeout(() => { wheelLock = false; }, 850);
+  }, { passive: true });
+  let touchStart = null;
+  document.addEventListener('touchstart', event => {
+    touchStart = event.changedTouches[0]?.clientY ?? null;
+  }, { passive: true });
+  document.addEventListener('touchend', event => {
+    if (!started || touchStart === null) return;
+    const delta = touchStart - (event.changedTouches[0]?.clientY ?? touchStart);
+    if (Math.abs(delta) > 55) go(current + (delta > 0 ? 1 : -1));
+    touchStart = null;
+  }, { passive: true });
+  go(0);
+})();
+</script>
+</body>
+</html>

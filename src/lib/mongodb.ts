@@ -1,8 +1,12 @@
 import { canonicalCompanySlug } from './companyIdentity';
 import { canManageOperations } from '@/lib/constants/roles';
 import { MongoClient, Db, Collection, Document, ObjectId } from 'mongodb';
-import { validateActiveCompany, getCompanyBySlug, CompanyRecord, ensureRegistryInitialized } from './registry';
+import { metric } from '@vercel/functions';
+import { validateActiveCompany, CompanyRecord } from './registry';
 import { verifySessionToken, extractSessionToken, SessionPayload } from './auth';
+import { effectiveUserNav } from './userNavigationServer';
+import { NAV_ITEMS } from './userNavigation';
+import { canAccessRoute } from './constants/roles';
 
 
 declare global {
@@ -73,7 +77,6 @@ async function connectClient(): Promise<MongoClient> {
   if (!isValidMongoUri(uri)) throw new Error('MONGODB_URI must be configured.');
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 9000, connectTimeoutMS: 9000 });
   await client.connect();
-  await ensureRegistryInitialized(client);
   return client;
 }
 
@@ -136,7 +139,8 @@ export class TenantDb {
   constructor(
     public readonly _db: Db,
     public readonly company: CompanyRecord,
-    public readonly sessionUser?: SessionPayload | null
+    public readonly sessionUser?: SessionPayload | null,
+    public readonly sessionAccount?: Document | null
   ) { }
 
   get databaseName(): string {
@@ -225,6 +229,7 @@ export async function resolveTenantFromRequest(req: Request): Promise<{
   db: Db;
   company: CompanyRecord;
   sessionUser: SessionPayload | null;
+  sessionAccount: Document;
 }> {
 
   // 1. Check for cryptographically signed session token
@@ -272,7 +277,9 @@ export async function resolveTenantFromRequest(req: Request): Promise<{
     const { db, company } = await getCompanyDatabase(authSlug);
     const account = await db.collection('users').findOne(ObjectId.isValid(sessionUser.uid)
       ? { $or: [{ uid: sessionUser.uid }, { _id: new ObjectId(sessionUser.uid) }] }
-      : { uid: sessionUser.uid });
+      : { uid: sessionUser.uid }, {
+        projection: { uid: 1, role: 1, email: 1, name: 1, status: 1, department: 1, teams: 1 },
+      });
     if (!account || String(account.status || 'ACTIVE').toUpperCase() === 'INACTIVE') {
       throw new TenantError('Your session is no longer valid.', 401, 'AUTH_REQUIRED');
     }
@@ -280,10 +287,32 @@ export async function resolveTenantFromRequest(req: Request): Promise<{
     sessionUser.email = account.email;
     sessionUser.name = account.name;
     const path = new URL(req.url).pathname;
+    const dashboardPath = path.replace(/^\/[^/]+(?=\/dashboard)/, '');
+    const apiToNav: Array<[RegExp, string]> = [
+      [/^\/api\/machines(?:\/|$)/, '/dashboard/machines'],
+      [/^\/api\/(?:leased-assets)(?:\/|$)/, '/dashboard/lease-assets'],
+      [/^\/api\/(?:asset-logs)(?:\/|$)/, '/dashboard/asset-log'],
+      [/^\/api\/(?:parts|requisitions)(?:\/|$)/, '/dashboard/inventory'],
+      [/^\/api\/(?:ppm)(?:\/|$)/, '/dashboard/ppm-scheduler'],
+      [/^\/api\/(?:maintenance-records|repairs)(?:\/|$)/, '/dashboard/calendar'],
+      [/^\/api\/unit-relocation-requests(?:\/|$)/, '/dashboard/relocation-requests'],
+      [/^\/api\/(?:users)(?:\/|$)/, '/dashboard/users'],
+      [/^\/api\/(?:import)(?:\/|$)/, '/dashboard/settings'],
+    ];
+    const apiNavPath = apiToNav.find(([pattern]) => pattern.test(path))?.[1];
+    if (dashboardPath.startsWith('/dashboard/') || apiNavPath) {
+      const guardedPath = apiNavPath || dashboardPath;
+      const link = NAV_ITEMS.find(item => guardedPath === item.path || guardedPath.startsWith(`${item.path}/`));
+      if (link && !canAccessRoute(account.role, guardedPath)) throw new TenantError('Administrator access required.', 403, 'FORBIDDEN');
+      if (link) {
+        const nav = await effectiveUserNav(db, sessionUser.uid, account);
+        if (!nav.items.includes(link.path)) throw new TenantError('This navigation area is not enabled for your account.', 403, 'NAVIGATION_FORBIDDEN');
+      }
+    }
     if (req.method !== 'GET' && /\/api\/users$/.test(path) && !canManageOperations(account.role)) {
       throw new TenantError('Administrator access required.', 403, 'FORBIDDEN');
     }
-    return { db, company, sessionUser };
+    return { db, company, sessionUser, sessionAccount: account };
   }
 
   throw new TenantError('Please sign in to continue.', 401, 'AUTH_REQUIRED');
@@ -295,8 +324,18 @@ export async function resolveTenantFromRequest(req: Request): Promise<{
  */
 export async function getDatabase(target?: string | Request): Promise<TenantDb> {
   if (target && typeof target === 'object' && 'headers' in target) {
-    const { db, company, sessionUser } = await resolveTenantFromRequest(target as Request);
-    return new TenantDb(db, company, sessionUser);
+    const startedAt = performance.now();
+    let outcome = 'success';
+    try {
+      const { db, company, sessionUser, sessionAccount } = await resolveTenantFromRequest(target as Request);
+      return new TenantDb(db, company, sessionUser, sessionAccount);
+    } catch (error) {
+      outcome = 'error';
+      throw error;
+    } finally {
+      metric('maintenance.tenant_resolution.duration_ms', performance.now() - startedAt, { outcome });
+      if (outcome === 'error') metric('maintenance.tenant_resolution.errors', 1, { outcome });
+    }
   }
 
   let slug = 'sahana';

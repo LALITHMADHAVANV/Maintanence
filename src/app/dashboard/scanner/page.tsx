@@ -111,6 +111,7 @@ export default function ScannerPage() {
         (m) =>
           m.id.toLowerCase().includes(q) ||
           m.name?.toLowerCase().includes(q) ||
+          m.location?.toLowerCase().includes(q) ||
           m.zone?.toLowerCase().includes(q) ||
           m.unit?.toLowerCase().includes(q)
       )
@@ -214,7 +215,7 @@ export default function ScannerPage() {
                     {machine.id}
                   </div>
                   <div className="text-[11px] text-slate-500 truncate">
-                    {machine.name || machine.model} {machine.zone ? `• ${machine.zone}` : ''}
+                    {machine.name || machine.model} {machine.location || machine.zone ? `• ${machine.location || machine.zone}` : ''}
                   </div>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 shrink-0 ml-2" />

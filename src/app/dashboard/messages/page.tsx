@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   Bell,
@@ -128,6 +128,7 @@ export default function NotificationsPage() {
   const userAssignedUnit = useMemo(() => {
     return user?.unit && user.unit.trim().length > 0 ? user.unit.trim() : 'All Units';
   }, [user?.unit]);
+  const linkedTicketFocus = useRef('');
 
   const isAdmin = currentRole === 'ADMIN' || currentRole === 'HEAD_MECHANIC_MANAGER' || currentRole === 'ASSET_MANAGER' || currentRole === 'CEO';
 
@@ -598,6 +599,16 @@ export default function NotificationsPage() {
     });
   }, [roleAndUnitScopedNotifications, activeTab]);
 
+  useEffect(() => {
+    const ticketId = new URLSearchParams(window.location.search).get('ticketId');
+    if (!ticketId || linkedTicketFocus.current === ticketId) return;
+    const target = document.getElementById(`ticket-${ticketId}`);
+    if (!target) return;
+    linkedTicketFocus.current = ticketId;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.focus({ preventScroll: true });
+  }, [filteredNotifications]);
+
   // Counts for tabs & badges dynamically reflecting active role and unit scopes
   const unattended5MCount = useMemo(() => {
     return roleAndUnitScopedNotifications.filter((n) => n.isUnattended5Mins).length;
@@ -997,7 +1008,9 @@ export default function NotificationsPage() {
             return (
               <div
                 key={item.id}
-                className={`bg-white rounded-2xl border transition-all p-4 sm:p-5 shadow-2xs hover:shadow-xs relative overflow-hidden ${
+                id={item.rawRepair ? `ticket-${item.rawRepair.id}` : undefined}
+                tabIndex={item.rawRepair ? -1 : undefined}
+                className={`bg-white rounded-2xl border transition-all p-4 sm:p-5 shadow-2xs hover:shadow-xs relative overflow-hidden focus:outline-none focus:ring-2 focus:ring-sky-500 ${
                   isUnattended
                     ? 'border-rose-300 ring-1 ring-rose-500/20 bg-rose-50/15'
                     : isAssetAction

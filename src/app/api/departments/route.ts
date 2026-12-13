@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { ObjectId } from 'mongodb';
 import { getDatabase, TenantError } from '@/lib/mongodb';
 import { departmentMenuPaths, departmentDefaultNavigation } from '@/lib/departmentNavigation';
 import { normalizeRole } from '@/lib/constants/roles';
@@ -22,11 +21,7 @@ export async function GET(request: Request) {
       if (!canManage(db.sessionUser?.role)) return forbidden();
       return NextResponse.json({ departments: await departments.find({}, { projection: { _id: 0, nameKey: 0 } }).sort({ name: 1 }).toArray() });
     }
-    const uid = db.sessionUser!.uid;
-    const account = await db.collection('users').findOne(ObjectId.isValid(uid)
-      ? { $or: [{ uid }, { _id: new ObjectId(uid) }] }
-      : { uid }, { projection: { department: 1 } });
-    const nameKey = normalizeName(String(account?.department || ''));
+    const nameKey = normalizeName(String(db.sessionAccount?.department || ''));
     const department = nameKey ? await departments.findOne({ nameKey }) : null;
     if (department) return NextResponse.json({ navigation: department.navigation ?? null });
 

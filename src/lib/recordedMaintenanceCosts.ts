@@ -4,7 +4,7 @@ const recordedAmount = (value: unknown) => typeof value === 'number' && Number.i
 
 export function recordedMaintenanceCosts(cost: unknown, repairs: RepairTicket[], ppms: PPMSchedule[], allowance?: number) {
   const repairCost = (repair: RepairTicket) => typeof repair.repairCost === 'number'
-    ? recordedAmount(repair.repairCost) : recordedAmount(repair.partsCost) + recordedAmount(repair.laborCost);
+    ? recordedAmount(repair.repairCost) : recordedAmount(repair.partsCost);
   const totalRepairCost = repairs.reduce((total, repair) => total + repairCost(repair), 0);
   const latest = [...repairs].sort((a, b) => (b.reportedAt || '').localeCompare(a.reportedAt || ''))[0];
   const completed = ppms.filter(ppm => ppm.status === 'COMPLETED');

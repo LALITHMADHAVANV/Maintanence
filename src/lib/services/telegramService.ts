@@ -3,6 +3,9 @@
  * Routes alerts to Unit 1, Unit 2, or Admin Telegram chats.
  */
 
+import { getCircuitBreaker } from '@/lib/infra/circuitBreaker';
+import { reportServiceHealth, selectServiceEndpoint } from '@/lib/infra/serviceRegistry';
+
 export interface TelegramAlertPayload {
   companySlug?: string;
   unit?: string;
@@ -242,53 +245,70 @@ export async function sendTelegramAlert(
   if (!targetChatIds.length) return { success: false, error: 'No Telegram destination configured for this company.' };
 
   let assignmentUrl: string | undefined;
-  if (payload.ticketId && payload.assignedTo && ['BREAKDOWN', 'DISPATCH', 'STARTED'].includes(payload.category || 'BREAKDOWN')) {
+  if (payload.ticketId && ['BREAKDOWN', 'DISPATCH', 'STARTED'].includes(payload.category || 'BREAKDOWN')) {
     const baseUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || payload.appUrl;
     if (baseUrl) {
       const url = new URL(`/${encodeURIComponent(payload.companySlug)}/assigned-repair/${encodeURIComponent(payload.ticketId)}`, baseUrl);
       if (['https:', 'http:'].includes(url.protocol)) assignmentUrl = url.toString();
     }
   }
+  const linkLabel = payload.assignedTo ? 'Open assigned repair ticket' : 'Open repair ticket';
+  const linkHelp = payload.assignedTo
+    ? 'Only the assigned mechanic or an authorized supervisor can open this link.'
+    : 'Sign in with your maintenance account to open this ticket.';
   const messageText = buildTelegramMessage(payload) + (assignmentUrl
-    ? `\n\nOpen your assigned mechanic page:\n${escapeHtml(assignmentUrl)}\nOnly the assigned mechanic can open this link. Sign in with your maintenance account.`
+    ? `\n\n${escapeHtml(linkLabel)}:\n${escapeHtml(assignmentUrl)}\n${escapeHtml(linkHelp)}`
     : '') ;
   const replyMarkup = assignmentUrl ? {
-    inline_keyboard: [[{ text: 'Open assigned mechanic page', url: assignmentUrl }]],
+    inline_keyboard: [[{ text: linkLabel, url: assignmentUrl }]],
   } : undefined;
   let lastError = '';
   let deliveredMessageId: number | undefined;
 
+  const telegramBase = selectServiceEndpoint('telegram-bot')?.url || 'https://api.telegram.org';
+  const telegramBreaker = getCircuitBreaker('telegram-bot', { failureThreshold: 4, resetTimeoutMs: 30_000, requestTimeoutMs: 10_000 });
+
   for (const chatId of targetChatIds) {
+    const startedAt = Date.now();
     try {
-      let res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text: messageText,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-          reply_markup: replyMarkup,
-        }),
-      });
-
-      let data = await res.json();
-
-      // If Telegram fails to parse entities, automatically retry as plain text (strip tags)
-      if (!data.ok && data.description && data.description.includes('parse entities')) {
-        const plainText = messageText.replace(/<[^>]+>/g, '');
-        res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+      const data = await telegramBreaker.execute(async (signal) => {
+        let res = await fetch(`${telegramBase}/bot${botToken}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: chatId,
-            text: plainText,
+            text: messageText,
+            parse_mode: 'HTML',
             disable_web_page_preview: true,
             reply_markup: replyMarkup,
           }),
+          signal,
         });
-        data = await res.json();
-      }
+
+        let payloadJson = await res.json();
+
+        // If Telegram fails to parse entities, automatically retry as plain text (strip tags)
+        if (!payloadJson.ok && payloadJson.description && payloadJson.description.includes('parse entities')) {
+          const plainText = messageText.replace(/<[^>]+>/g, '');
+          res = await fetch(`${telegramBase}/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              chat_id: chatId,
+              text: plainText,
+              disable_web_page_preview: true,
+              reply_markup: replyMarkup,
+            }),
+            signal,
+          });
+          payloadJson = await res.json();
+        }
+        reportServiceHealth('telegram-bot', telegramBase, res.ok || res.status < 500, Date.now() - startedAt);
+        if (res.status >= 500) {
+          throw new Error(`Telegram upstream error HTTP ${res.status}`);
+        }
+        return payloadJson;
+      });
 
       if (data.ok) {
         deliveredMessageId = data.result?.message_id;

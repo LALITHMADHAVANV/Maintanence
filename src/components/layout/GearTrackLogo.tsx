@@ -41,4 +41,3 @@ export function GearTrackLogo({
     </svg>
   );
 }
-
