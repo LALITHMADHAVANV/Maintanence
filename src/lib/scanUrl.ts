@@ -7,7 +7,7 @@ export function assetScanUrl(origin: string, id: string, company?: string): stri
 }
 
 /** Keep the sticker's company and decode its ID once before rebuilding a local URL. */
-export function parseAssetScan(value: string, fallbackCompany?: string): { id: string; href: string } {
+export function parseAssetScan(value: string, fallbackCompany?: string): { id: string; company: string; href: string } {
   const raw = value.trim();
   let id = raw;
   let company = fallbackCompany;
@@ -25,5 +25,6 @@ export function parseAssetScan(value: string, fallbackCompany?: string): { id: s
     }
   }
   if (!id) throw new Error('Enter a machine asset ID.');
-  return { id, href: assetScanUrl('', id, company) };
+  const cleanCompany = canonicalCompanySlug(company || (typeof window !== 'undefined' ? localStorage.getItem('cmms_active_company') : ''));
+  return { id, company: cleanCompany, href: assetScanUrl('', id, cleanCompany) };
 }

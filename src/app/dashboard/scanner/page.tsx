@@ -40,8 +40,12 @@ export default function ScannerPage() {
     return () => unsub();
   }, []);
 
+  const buildDirectScanHref = (target: { id: string; company: string; href: string }) =>
+    `/scan/${encodeURIComponent(target.id)}${target.company ? `?company=${encodeURIComponent(target.company)}` : ''}`;
+
   useEffect(() => {
     let cancelled = false;
+    let handled = false;
     setCameraError(null);
     setCameraActive(false);
 
@@ -70,11 +74,25 @@ export default function ScannerPage() {
             qrbox: { width: 220, height: 220 },
           },
           (decodedText) => {
+            if (handled) return;
             try {
               const target = parseAssetScan(decodedText, user?.companySlug);
+              handled = true;
               showToast(`Asset scanned: ${target.id}`, 'success');
-              scanner.stop().then(() => scanner.clear()).catch(() => {});
-              router.push(target.href);
+              const dest = buildDirectScanHref(target);
+              void scanner
+                .stop()
+                .then(() => {
+                  try {
+                    scanner.clear();
+                  } catch {
+                    // Ignore cleanup errors
+                  }
+                })
+                .catch(() => {})
+                .finally(() => {
+                  router.push(dest);
+                });
             } catch (error) {
               showToast(
                 error instanceof Error ? error.message : 'Invalid asset QR code.',
@@ -131,7 +149,7 @@ export default function ScannerPage() {
       const decodedText = await tempScanner.scanFile(file, true);
       const target = parseAssetScan(decodedText, user?.companySlug);
       showToast(`Asset scanned: ${target.id}`, 'success');
-      router.push(target.href);
+      router.push(buildDirectScanHref(target));
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : 'Could not read a valid QR code from that image.',
@@ -146,7 +164,7 @@ export default function ScannerPage() {
     if (!clean) return;
     try {
       const target = parseAssetScan(clean, user?.companySlug);
-      router.push(target.href);
+      router.push(buildDirectScanHref(target));
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : 'Invalid asset ID or QR payload.',
@@ -290,7 +308,7 @@ export default function ScannerPage() {
                 type="button"
                 onClick={() => {
                   const target = parseAssetScan(machine.id, user?.companySlug);
-                  router.push(target.href);
+                  router.push(buildDirectScanHref(target));
                 }}
                 className="flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 text-left transition cursor-pointer group"
               >
