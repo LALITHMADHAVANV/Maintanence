@@ -1,6 +1,6 @@
 import { canonicalCompanySlug } from './companyIdentity';
 import { MongoClient, Collection } from 'mongodb';
-import { getCachedValue, setCachedValue } from '@/lib/infra/responseCache';
+import { getCachedValue, setCachedValue, invalidateCachePrefix } from '@/lib/infra/responseCache';
 
 export interface CompanyRecord {
   _id?: any;
@@ -172,5 +172,5 @@ export function getDatabaseNameForSlug(slug: string): string {
  * Invalidate in-memory cache when companies are added/modified
  */
 export function invalidateRegistryCache(): void {
-  memoryCache = null;
+  invalidateCachePrefix(COMPANIES_CACHE_KEY);
 }
