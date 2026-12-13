@@ -440,9 +440,12 @@ body.plant-command {
   --color-indigo-800: #115246;
 }
 :root { --background: #e5e9f0; }
+html, body { max-width: 100%; overflow-x: clip; }
 .workspace-shell,
 .plant-command .workspace-shell {
   background-color: var(--background, #e5e9f0) !important;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* Ensure widgets and cards are clearly elevated against light grey background */
@@ -996,7 +999,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   .workspace-notification-empty { padding: 35px 16px; text-align: center; font-size: 13px; color: #64748b; }
   .workspace-notification-footer { display: block; padding: 13px; color: #087f65; text-align: center; font-size: 12px; border-top: 1px solid #eceaf4; }
   @media (width < 48rem) {
-    .workspace-notification-panel { position: fixed; top: 68px; right: 12px; }
+    .workspace-notification-panel { position: fixed; top: 68px; left: 12px; right: 12px; width: auto; max-width: none; }
     .plant-command .workspace-shell main .plant-overview-heading h1 { font-size: 20px; }
   }
 
@@ -1005,12 +1008,16 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
     .workspace-header-search { flex: 1; width: auto; }
   }
   @media (width < 48rem) {
-    .plant-command .workspace-default-header { padding: 12px 14px; gap: 8px; flex-wrap: wrap; }
-    .workspace-header-search { min-width: 130px; }
-    .workspace-header-date { order: 3; font-size: 12px; padding: 5px 9px; }
+    .plant-command .workspace-default-header { padding: 10px 12px; gap: 8px; flex-wrap: wrap; max-width: 100%; }
+    .workspace-header-search { min-width: 0; flex: 1 1 140px; max-width: none; padding: 8px 10px; }
+    .workspace-header-filters { order: 3; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .workspace-header-filters .workspace-header-date { order: 0; min-width: 0; width: 100%; font-size: 12px; padding: 6px 8px; overflow: hidden; }
+    .workspace-header-filters .workspace-header-date time { display: none; }
+    .workspace-header-filters input[type="date"],
+    .workspace-header-filters select { width: 100%; max-width: 100%; min-width: 0; }
     .workspace-header-refresh span { display: none; }
-    .workspace-header-refresh, .workspace-header-signout { padding: 7px; font-size: 11px; }
-    .workspace-default-header .workspace-topbar-actions { gap: 6px; }
+    .workspace-header-refresh, .workspace-header-signout { padding: 7px 9px; font-size: 11px; }
+    .workspace-default-header .workspace-topbar-actions { gap: 6px; margin-left: auto; }
     .plant-command .workspace-default-header .workspace-avatar { display: none; }
   }
 }

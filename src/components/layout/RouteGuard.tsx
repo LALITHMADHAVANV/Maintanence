@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { canAccessRoute, normalizeRole } from '@/lib/constants/roles';
+import { canAccessRoute, isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
 import { useNav } from '@/context/NavContext';
 import { PageLoadingIndicator } from './PageLoadingIndicator';
 import { useState } from 'react';
@@ -35,7 +35,8 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const navPath = visibleNavItems.find(path => cleanPath === path || (path !== '/dashboard' && cleanPath.startsWith(`${path}/`)));
   const hasConfiguredNav = !navFailed && navPath !== undefined;
   const navReady = !user || navLoadedFor === user.uid;
-  const isAuthorized = canAccessRoute(userRole, pathname) && isInDepartmentMenu && hasConfiguredNav;
+  const isCoreTechnicianRoute = isTechnicalRole(userRole) && (cleanPath === '/dashboard/calendar' || cleanPath === '/dashboard/scanner');
+  const isAuthorized = canAccessRoute(userRole, pathname) && (isCoreTechnicianRoute || (isInDepartmentMenu && hasConfiguredNav));
 
   useEffect(() => {
     if (isLoading || (user && (!departmentNavigationReady || !navReady))) return;

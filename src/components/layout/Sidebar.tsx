@@ -33,7 +33,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useNav } from '@/context/NavContext';
 import { GearTrackLogo } from '@/components/layout/GearTrackLogo';
-import { canAccessRoute, normalizeRole } from '@/lib/constants/roles';
+import { canAccessRoute, isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
 import { departmentMenuGroups } from '@/lib/departmentNavigation';
 import {
   subscribeParts,
@@ -523,8 +523,9 @@ export function Sidebar() {
         },
       ];
     };
-    const sections = buildSections().map(section => ({ ...section, items: section.items.filter(item => item.href !== '/dashboard/messages' && canAccessRoute(currentRole, item.href) && userNavigation.includes(item.href)) }));
-    const isVisible = (path: string) => path !== '/dashboard/messages' && departmentNavigation?.includes(path) && canAccessRoute(currentRole, path) && userNavigation.includes(path);
+    const isCoreTechnicianRoute = (path: string) => isTechnicalRole(currentRole) && (path === '/dashboard/calendar' || path === '/dashboard/scanner');
+    const sections = buildSections().map(section => ({ ...section, items: section.items.filter(item => item.href !== '/dashboard/messages' && canAccessRoute(currentRole, item.href) && (isCoreTechnicianRoute(item.href) || userNavigation.includes(item.href))) }));
+    const isVisible = (path: string) => path !== '/dashboard/messages' && canAccessRoute(currentRole, path) && (isCoreTechnicianRoute(path) || (departmentNavigation?.includes(path) && userNavigation.includes(path)));
     const rawSections = departmentNavigation === null ? sections : sections.map(section => ({
       ...section, items: section.items.filter(item => isVisible(item.href)),
     }));
