@@ -72,11 +72,10 @@ export function TnaPage() {
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="overflow-x-auto"><table className="w-full min-w-[1250px] text-left text-xs">
         <caption className="sr-only">T&amp;A records for the selected unit and date range</caption>
-        <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-700"><tr>{['#', 'Reported / Started', 'Ticket #', 'Type', 'Machine & Location', 'Issue / Task Details', 'Current Status', 'Attending Technician', 'Live Downtime', 'Action'].map(title => <th key={title} scope="col" className="border-r border-slate-200 px-4 py-4 last:border-r-0">{title}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-700"><tr>{['#', 'Reported / Started', 'Type', 'Machine & Location', 'Issue / Task Details', 'Current Status', 'Attending Technician', 'Live Downtime', 'Action'].map(title => <th key={title} scope="col" className="border-r border-slate-200 px-4 py-4 last:border-r-0">{title}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">{rows.map((row, index) => <tr key={row.key} className="align-top hover:bg-slate-50/60">
           <td className="px-4 py-4 text-slate-400">{index + 1}</td>
           <td className="whitespace-nowrap px-4 py-4"><p>{stamp(row.reportedAt)}</p><p className="mt-1 text-[11px] text-slate-400">Started: {stamp(row.startedAt)}</p></td>
-          <td className="px-4 py-4 font-semibold text-slate-900">{row.id}</td>
           <td className="px-4 py-4"><span className={`rounded-md px-2 py-1 font-semibold ${row.type === 'PPM' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-800'}`}>{row.type}</span></td>
           <td className="px-4 py-4"><p className="font-semibold text-slate-900">{row.machineId}</p><p className="mt-1 text-slate-500">{row.machineName}</p><p className="mt-1 text-[11px] text-slate-400">{row.location || 'Location unavailable'}</p></td>
           <td className="max-w-xs whitespace-normal break-words px-4 py-4 leading-relaxed">{row.details || '-'}</td>
@@ -84,7 +83,7 @@ export function TnaPage() {
           <td className="px-4 py-4 font-medium">{row.technician}</td>
           <td className="whitespace-nowrap px-4 py-4 font-mono tabular-nums">{formatDuration(row.downtime)}<p className="mt-1 font-sans text-[10px] text-slate-400">{row.completed ? 'Final duration' : row.type === 'PPM' && !row.startedAt ? 'Not started' : row.status === 'REJECTED' ? 'Rejected' : 'Live'}</p></td>
           <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${row.completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{row.completed ? 'Completed' : 'Pending'}</span></td>
-        </tr>)}{rows.length === 0 && <tr><td colSpan={10} className="px-6 py-14 text-center text-sm text-slate-500">No T&amp;A records match these filters.</td></tr>}</tbody>
+        </tr>)}{rows.length === 0 && <tr><td colSpan={9} className="px-6 py-14 text-center text-sm text-slate-500">No T&amp;A records match these filters.</td></tr>}</tbody>
       </table></div>
     </div>
     <dialog ref={exportDialog} aria-labelledby="tna-export-title" className="fixed inset-0 m-auto w-[calc(100vw-32px)] max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm" onCancel={event => { if (exporting) event.preventDefault(); }}>
