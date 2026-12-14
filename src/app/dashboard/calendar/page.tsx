@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Calendar as CalendarIcon, CheckCircle2, Flame, ShieldCheck, Users, Search, X, Wrench } from 'lucide-react';
+import { Calendar as CalendarIcon, CheckCircle2, Flame, ShieldCheck, Users, Search, X, Wrench, Clock, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
 import { useNav } from '@/context/NavContext';
-import { isTechnicalRole } from '@/lib/constants/roles';
+import { isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
 import { hasAllUnitsAccess, matchesUnit } from '@/lib/constants/units';
 import { apiFetch, subscribeMachines, subscribePPMSchedules, subscribeRepairs } from '@/lib/services/cmmsService';
 import { mechanicTicketSummary, mechanicTicketsForPerson } from '@/lib/mechanicTickets';
@@ -11,7 +13,10 @@ import { LoadingWaveMark } from '@/components/layout/PageLoadingIndicator';
 import type { Machine, PPMSchedule, RepairTicket, UserProfile } from '@/types/cmms';
 
 export default function TeamOverviewPage() {
+  const { user, role } = useAuth();
   const { selectedUnit } = useNav();
+  const currentRole = normalizeRole(user?.role || role);
+  const isFloorMechanic = currentRole === 'MECHANIC' || currentRole === 'SERVICE_MECHANIC' || currentRole === 'ELECTRICIAN';
   const [repairs, setRepairs] = useState<RepairTicket[]>([]);
   const [machines, setMachines] = useState<Machine[]>([]);
   const [ppmSchedules, setPpmSchedules] = useState<PPMSchedule[]>([]);
@@ -30,6 +35,10 @@ export default function TeamOverviewPage() {
   }, []);
 
   useEffect(() => {
+    if (isFloorMechanic) {
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     async function loadTeam() {
       try {
@@ -45,7 +54,7 @@ export default function TeamOverviewPage() {
     }
     void loadTeam();
     return () => controller.abort();
-  }, []);
+  }, [isFloorMechanic]);
 
   const machineUnits = useMemo(() => new Map(machines.map(machine => [machine.id.toLowerCase(), machine.unit])), [machines]);
   const scopedRepairs = useMemo(() => repairs.filter(ticket => {
@@ -114,6 +123,172 @@ export default function TeamOverviewPage() {
       .filter(row => historyFilter === 'ALL' || row.workType === historyFilter)
       .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
   }, [selectedTechnician, scopedRepairs, scopedPpm, historyFilter]);
+
+  const myPendingTasks = useMemo(() => {
+    if (!isFloorMechanic || !user) return [];
+    const key = (v?: string | null) => v?.trim().toLowerCase() || '';
+    const ids = new Set([user.uid, user.employeeId, user.username, user.email, user.name].map(key).filter(Boolean));
+    const repairItems = mechanicTicketsForPerson(user as UserProfile, scopedRepairs)
+      .filter((ticket) => ticket.status !== 'COMPLETED' && ticket.status !== 'REJECTED')
+      .map((ticket) => ({
+        id: ticket.id,
+        workType: 'REPAIR' as const,
+        machineId: ticket.machineId,
+        line: ticket.line || '—',
+        title: ticket.faultCategory || 'Breakdown Repair',
+        details: ticket.faultDetails || '',
+        urgency: ticket.urgency || 'NORMAL',
+        status: ticket.status,
+        date: ticket.reportedAt || ticket.startedAt || '',
+      }));
+    const ppmItems = scopedPpm
+      .filter((schedule) => schedule.status !== 'COMPLETED' && ids.has(key(schedule.assignedTo)))
+      .map((schedule) => ({
+        id: schedule.id,
+        workType: 'PPM' as const,
+        machineId: schedule.machineId,
+        line: schedule.unit || '—',
+        title: schedule.task || `${schedule.frequency} Preventive Maintenance`,
+        details: schedule.technicianNotes || `${schedule.frequency} schedule`,
+        urgency: 'PPM',
+        status: schedule.status,
+        date: schedule.nextDue || '',
+      }));
+    const q = search.trim().toLowerCase();
+    return [...repairItems, ...ppmItems]
+      .filter((item) => historyFilter === 'ALL' || item.workType === historyFilter)
+      .filter((item) => !q || [item.id, item.machineId, item.line, item.title, item.details].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
+  }, [isFloorMechanic, user, scopedRepairs, scopedPpm, historyFilter, search]);
+
+  if (isFloorMechanic) {
+    const openBreakdowns = myPendingTasks.filter((t) => t.workType === 'REPAIR').length;
+    const criticalCount = myPendingTasks.filter((t) => t.urgency === 'CRITICAL').length;
+    const openPpm = myPendingTasks.filter((t) => t.workType === 'PPM').length;
+    const companySlug = (user?.companySlug || 'sahana').toLowerCase();
+
+    return (
+      <div className="min-w-0 space-y-5 pb-12">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">My Pending Breakdowns</div>
+              <div className="text-xl font-extrabold text-slate-900 mt-0.5">{openBreakdowns}</div>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+              <Wrench className="w-4 h-4" />
+            </div>
+          </div>
+
+          <div className="bg-white p-3.5 rounded-2xl border border-rose-200 shadow-sm flex items-center justify-between bg-rose-50/20">
+            <div>
+              <div className="text-[11px] font-bold text-rose-600 uppercase tracking-wider">Critical Assigned</div>
+              <div className="text-xl font-extrabold text-rose-700 mt-0.5">{criticalCount}</div>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold">
+              <Flame className="w-4 h-4" />
+            </div>
+          </div>
+
+          <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+            <div>
+              <div className="text-[11px] font-bold text-blue-600 uppercase tracking-wider">My Pending PPMs</div>
+              <div className="text-xl font-extrabold text-blue-700 mt-0.5">{openPpm}</div>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+          </div>
+        </div>
+
+        <section aria-labelledby="my-pending-heading" className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 id="my-pending-heading" className="flex items-center gap-2 text-xl font-bold text-slate-900">
+                <Clock className="h-5 w-5 text-emerald-600" />
+                My Pending Tasks
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Showing only tasks assigned to {user?.name || 'you'}.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                {(['ALL', 'REPAIR', 'PPM'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setHistoryFilter(tab)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                      historyFilter === tab
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tab === 'ALL' ? 'All' : tab === 'REPAIR' ? 'Breakdowns' : 'PPM'}
+                  </button>
+                ))}
+              </div>
+              <label className="relative w-full sm:w-64">
+                <span className="sr-only">Search my pending tasks</span>
+                <Search aria-hidden="true" className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search machine or task..."
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </label>
+            </div>
+          </div>
+
+          {myPendingTasks.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+              No pending tasks assigned to you right now.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {myPendingTasks.map((task) => (
+                <article
+                  key={`${task.workType}-${task.id}`}
+                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-slate-900">{task.machineId}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          task.urgency === 'CRITICAL'
+                            ? 'bg-rose-100 text-rose-700'
+                            : task.workType === 'PPM'
+                            ? 'bg-blue-100 text-blue-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {task.workType === 'PPM' ? 'PPM' : task.status.replaceAll('_', ' ')}
+                      </span>
+                    </div>
+                    <h2 className="text-sm font-bold text-slate-900">{task.title}</h2>
+                    {task.details && <p className="text-xs text-slate-500 line-clamp-2">{task.details}</p>}
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                    <span className="text-slate-500">Line: {task.line}</span>
+                    <Link
+                      href={`/scan/${encodeURIComponent(task.machineId)}?company=${encodeURIComponent(companySlug)}`}
+                      className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:text-emerald-800"
+                    >
+                      <span>Open Machine</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="min-w-0 space-y-5 pb-12">
