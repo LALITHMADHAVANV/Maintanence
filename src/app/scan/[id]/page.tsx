@@ -31,6 +31,7 @@ import { AssetHistoryModal } from '@/components/scan/AssetHistoryModal';
 import { formatAssetLocation } from '@/lib/formatters';
 import { FACTORY_UNITS, matchesUnit } from '@/lib/constants/units';
 import { canonicalCompanySlug } from '@/lib/companyIdentity';
+import { isTechnicalRole } from '@/lib/constants/roles';
 import { LoadingWaveMark, PageLoadingIndicator } from '@/components/layout/PageLoadingIndicator';
 import { MONTHLY_PPM_ACTIVITIES } from '@/lib/ppmChecklist';
 
@@ -417,6 +418,22 @@ function ScanContent({ companySlug }: { companySlug: string }) {
     }
   };
 
+  const fallbackHref = !user
+    ? loginUrl
+    : isTechnicalRole(role)
+      ? `/${companySlug}/dashboard/scanner`
+      : role === 'CEO'
+        ? `/${companySlug}/dashboard`
+        : `/${companySlug}/dashboard/machines`;
+
+  const handleBack = () => {
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
+      return;
+    }
+    router.push(fallbackHref);
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-800 flex items-center justify-center p-4">
@@ -436,13 +453,14 @@ function ScanContent({ companySlug }: { companySlug: string }) {
           <p className="text-xs text-slate-500 leading-relaxed">
             {loadError || <>Machine tag <code className="bg-slate-100 px-2 py-1 rounded text-amber-700 font-mono border border-slate-200">{machineId}</code> was not found in the factory registry.</>}
           </p>
-          <Link
-            href={role === 'CEO' ? '/dashboard' : '/dashboard/machines'}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition"
+          <button
+            type="button"
+            onClick={handleBack}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>{role === 'CEO' ? 'Return to Executive Dashboard' : 'Return to Machine Registry'}</span>
-          </Link>
+            <span>{!user ? 'Sign in' : 'Back'}</span>
+          </button>
         </div>
       </div>
     );
@@ -453,13 +471,24 @@ function ScanContent({ companySlug }: { companySlug: string }) {
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col p-4 sm:p-6 antialiased selection:bg-indigo-500 selection:text-white">
       {/* Mobile Top Header with Prominent History Button */}
       <div className="max-w-lg w-full mx-auto flex flex-wrap items-center justify-between py-3 border-b border-slate-200 mb-4 gap-2">
-        <Link
-          href={!user ? loginUrl : role === 'CEO' ? '/dashboard' : '/dashboard/machines'}
-          className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition font-semibold"
-        >
-          <ArrowLeft className="w-4 h-4 text-slate-500" />
-          <span>{!user ? 'Sign in' : role === 'CEO' ? 'Executive Dashboard' : 'Maintenance Dashboard'}</span>
-        </Link>
+        {!user ? (
+          <Link
+            href={loginUrl}
+            className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition font-semibold"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-500" />
+            <span>Sign in</span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={handleBack}
+            className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition font-semibold cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-500" />
+            <span>Back</span>
+          </button>
+        )}
 
         {/* Top Actions: History Button + Live Status */}
         {user && <div className="flex flex-wrap items-center gap-2">
