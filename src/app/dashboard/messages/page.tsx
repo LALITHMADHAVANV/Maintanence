@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Bell,
   AlertTriangle,
@@ -37,6 +38,7 @@ import {
   Crown,
   Zap,
   Lock,
+  Play,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -63,10 +65,12 @@ import {
   acknowledgeAppNotification,
   approveRequisition,
   rejectRequisition,
+  startPPMTask,
 } from '@/lib/services/cmmsService';
 import { subscribeAssetLogs } from '@/lib/services/assetLogService';
 import { matchesUnit, isUserAdmin, getUserScopedUnit } from '@/lib/constants/units';
-import { normalizeRole } from '@/lib/constants/roles';
+import { normalizeRole, isTechnicalRole } from '@/lib/constants/roles';
+import { canonicalCompanySlug } from '@/lib/companyIdentity';
 
 // Available factory technicians with assigned plant units for smart unit-targeted dispatch
 export interface TechnicianRosterItem {
@@ -118,6 +122,7 @@ export interface UnifiedNotificationItem {
 }
 
 export default function NotificationsPage() {
+  const router = useRouter();
   const { user, role } = useAuth();
   const { showToast } = useToast();
 
@@ -129,6 +134,35 @@ export default function NotificationsPage() {
     return user?.unit && user.unit.trim().length > 0 ? user.unit.trim() : 'All Units';
   }, [user?.unit]);
   const linkedTicketFocus = useRef('');
+  const [startingPpmId, setStartingPpmId] = useState<string | null>(null);
+
+  const userIdentifiers = useMemo(
+    () =>
+      [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]
+        .map((v) => v?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v)),
+    [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]
+  );
+
+  const matchesAssignedTechnician = (assignedTo?: string | null): boolean => {
+    const clean = (assignedTo || '').trim().toLowerCase();
+    if (!clean) return true;
+    const userNameClean = (user?.name || '').trim().toLowerCase();
+    const isGeneric =
+      !userNameClean ||
+      userNameClean === 'mechanic' ||
+      userNameClean === 'staff' ||
+      userNameClean === 'technician';
+    if (isGeneric) return true;
+    const firstName = userNameClean.split(' ')[0] || '';
+    const assignedFirst = clean.split(' ')[0] || '';
+    return (
+      userIdentifiers.includes(clean) ||
+      clean === userNameClean ||
+      (firstName.length > 2 && clean.includes(firstName)) ||
+      (assignedFirst.length > 2 && userNameClean.includes(assignedFirst))
+    );
+  };
 
   const isAdmin = currentRole === 'ADMIN' || currentRole === 'HEAD_MECHANIC_MANAGER' || currentRole === 'ASSET_MANAGER' || currentRole === 'CEO';
 
@@ -386,9 +420,31 @@ export default function NotificationsPage() {
       });
     });
 
-    // 3. Process Overdue PPMs
+    // 3. Process Scheduled, In-Progress & Overdue PPMs
+    const todayIst = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(nowMs));
+
     ppmSchedules.forEach((ppm) => {
-      if (ppm.status === 'OVERDUE' || (ppm.status === 'PENDING' && new Date(ppm.nextDue).getTime() < nowMs)) {
+      if (ppm.status === 'COMPLETED') return;
+      const dueDate = ppm.nextDue ? new Date(ppm.nextDue) : null;
+      const dueDayIst = dueDate && !Number.isNaN(dueDate.getTime())
+        ? new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+          }).format(dueDate)
+        : (ppm.nextDue || '').slice(0, 10);
+      const isOverdue = ppm.status === 'OVERDUE' || (Boolean(dueDayIst) && dueDayIst < todayIst);
+      const isDueToday = Boolean(dueDayIst) && dueDayIst === todayIst;
+      const isStarted = ppm.status === 'IN_PROGRESS' || Boolean(ppm.startedAt);
+      const isAssigned = Boolean(ppm.assignedTo?.trim());
+
+      if (isOverdue || isDueToday || isStarted || isAssigned || ppm.status === 'DUE_SOON') {
         const matchingMachine = machines.find(
           (m) => m.id.toLowerCase() === (ppm.machineId || '').toLowerCase()
         );
@@ -400,21 +456,26 @@ export default function NotificationsPage() {
         const isElec = ppm.task?.toLowerCase().includes('elec') || ppm.task?.toLowerCase().includes('motor');
         const targetTrade: 'ELECTRICIAN' | 'MECHANIC' = isElec ? 'ELECTRICIAN' : 'MECHANIC';
         const targetRoles: UserRole[] = isElec
-          ? ['ELECTRICIAN', 'SENIOR_ELECTRICIAN', 'ADMIN', 'ASSET_MANAGER']
-          : ['MECHANIC', 'SENIOR_MECHANIC', 'ADMIN', 'ASSET_MANAGER'];
+          ? ['ELECTRICIAN', 'SENIOR_ELECTRICIAN', 'SERVICE_MECHANIC', 'ADMIN', 'ASSET_MANAGER']
+          : ['MECHANIC', 'SENIOR_MECHANIC', 'SERVICE_MECHANIC', 'ADMIN', 'ASSET_MANAGER'];
 
         list.push({
           id: `NOTIF-PPM-${ppm.id}`,
           category: 'PPM_OVERDUE',
-          severity: 'WARNING',
-          title: `⏱️ PPM Overdue: ${ppm.machineId} (${ppm.frequency})`,
-          message: `${ppm.task} on ${line} (${stationNo}) was due on ${ppm.nextDue}. Machine requires immediate calibration & servicing.`,
-          timestamp: ppm.nextDue,
+          severity: isOverdue ? 'WARNING' : 'INFO',
+          title: isOverdue
+            ? `⏱️ PPM Overdue: ${ppm.machineId} (${ppm.frequency})`
+            : isStarted
+            ? `⚡ PPM In Progress: ${ppm.machineId} (${ppm.frequency})`
+            : `🛠️ PPM Scheduled: ${ppm.machineId} (${ppm.frequency})`,
+          message: `${ppm.task} on ${line} (${stationNo}) — Due ${ppm.nextDue || 'Scheduled'}${ppm.assignedTo ? ` • Assigned to ${ppm.assignedTo}` : ''}. Click Start to open the QR PPM checklist.`,
+          timestamp: ppm.startedAt || ppm.nextDue || new Date(nowMs).toISOString(),
           machineId: ppm.machineId,
           machineName,
           line,
           stationNo,
           unit,
+          attendedBy: ppm.assignedTo || undefined,
           faultCategory: 'Preventive Maintenance Service',
           elapsedMinutes: 60,
           elapsedSeconds: 3600,
@@ -521,11 +582,18 @@ export default function NotificationsPage() {
   // Helper to match notification to target role scope
   const matchesRoleScope = (item: UnifiedNotificationItem): boolean => {
     if (isAdmin) return true; // Admins and Asset Managers see plant-wide alerts by default
-    if (currentRole === 'MECHANIC') {
+    if (
+      item.rawPpm?.assignedTo &&
+      (currentRole === 'MECHANIC' || currentRole === 'ELECTRICIAN' || currentRole === 'SERVICE_MECHANIC') &&
+      !matchesAssignedTechnician(item.rawPpm.assignedTo)
+    ) {
+      return false;
+    }
+    if (currentRole === 'MECHANIC' || currentRole === 'SERVICE_MECHANIC') {
       return (
         item.targetTrade === 'MECHANIC' ||
         item.targetTrade === 'ALL' ||
-        (Array.isArray(item.targetRoles) && item.targetRoles.includes('MECHANIC')) ||
+        (Array.isArray(item.targetRoles) && (item.targetRoles.includes('MECHANIC') || item.targetRoles.includes('SERVICE_MECHANIC'))) ||
         item.targetRoles === 'ALL'
       );
     }
@@ -670,6 +738,26 @@ export default function NotificationsPage() {
     } catch (e) {
       console.error(e);
       showToast('Error claiming repair task', 'error');
+    }
+  };
+
+  const handleStartPpmNotification = async (item: UnifiedNotificationItem) => {
+    const ppm = item.rawPpm;
+    if (!ppm || startingPpmId) return;
+    const companySlug = canonicalCompanySlug(user?.companySlug) || 'sahana';
+    const checklistUrl = `/${companySlug}/scan/${encodeURIComponent(ppm.machineId)}?tab=ppm&ppmId=${encodeURIComponent(ppm.id)}`;
+    setStartingPpmId(ppm.id);
+    try {
+      if (ppm.status !== 'IN_PROGRESS' && !ppm.startedAt) {
+        const technicianName = user?.name || (currentRole === 'ELECTRICIAN' ? 'Plant Electrician' : 'Line Mechanic');
+        await startPPMTask(ppm.id, technicianName);
+      }
+      router.push(checklistUrl);
+    } catch (e) {
+      console.error(e);
+      showToast(e instanceof Error ? e.message : 'Failed to start PPM task', 'error');
+    } finally {
+      setStartingPpmId(null);
     }
   };
 
@@ -942,11 +1030,11 @@ export default function NotificationsPage() {
           }`}
         >
           <span className="flex items-center justify-between text-xs font-bold text-slate-500 mb-1.5">
-            <span>Overdue PPM</span>
+            <span>PPM Tasks</span>
             <Clock className="w-3.5 h-3.5 text-blue-600" />
           </span>
           <span className="block text-2xl font-black text-blue-700">{ppmOverdueCount}</span>
-          <span className="block text-[10px] text-slate-500 font-medium mt-1">Scheduled service due</span>
+          <span className="block text-[10px] text-slate-500 font-medium mt-1">Scheduled &amp; overdue PPM</span>
         </button>
 
         {/* Low Stock */}
@@ -1169,6 +1257,26 @@ export default function NotificationsPage() {
 
                   {/* Right quick actions */}
                   <div className="flex items-center gap-2 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100">
+                    {/* Quick Start Button for PPM Notifications -> opens QR scan PPM checklist */}
+                    {item.rawPpm && item.rawPpm.status !== 'COMPLETED' && (isTechnicalRole(currentRole) || isAdmin) && (
+                      <button
+                        type="button"
+                        disabled={startingPpmId === item.rawPpm.id}
+                        onClick={() => handleStartPpmNotification(item)}
+                        className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold transition shadow-2xs flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        title="Start PPM and open QR scan checklist"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-white" />
+                        <span>
+                          {startingPpmId === item.rawPpm.id
+                            ? 'Opening...'
+                            : item.rawPpm.status === 'IN_PROGRESS' || item.rawPpm.startedAt
+                            ? 'Open Checklist'
+                            : 'Start'}
+                        </span>
+                      </button>
+                    )}
+
                     {/* Quick Attend Button: ONLY shown to field line mechanics / electricians for defect tickets */}
                     {isUnattended && canAttendDirectly && (
                       <button

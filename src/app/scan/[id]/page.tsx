@@ -65,7 +65,12 @@ function MobileScanContent() {
 function ScanContent({ companySlug }: { companySlug: string }) {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const machineId = typeof params?.id === 'string' ? params.id : '';
+  const tabParam = searchParams.get('tab')?.toLowerCase();
+  const ppmIdParam = searchParams.get('ppmId')?.trim() || '';
+  const initialTab: 'home' | 'report' | 'ppm' | 'relocate' =
+    tabParam === 'ppm' || tabParam === 'report' || tabParam === 'relocate' ? tabParam : 'home';
 
   const { showToast } = useToast();
   const { user, role } = useAuth();
@@ -73,7 +78,17 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const [machine, setMachine] = useState<Machine | null>(null);
   const [ppmList, setPpmList] = useState<PPMSchedule[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'home' | 'report' | 'ppm' | 'relocate'>('home');
+  const [tabSelection, setTabSelection] = useState<{
+    sourceParam: string;
+    tab: 'home' | 'report' | 'ppm' | 'relocate';
+  } | null>(null);
+  const activeTab: 'home' | 'report' | 'ppm' | 'relocate' =
+    tabSelection && tabSelection.sourceParam === (tabParam || '')
+      ? tabSelection.tab
+      : initialTab;
+  const setActiveTab = (tab: 'home' | 'report' | 'ppm' | 'relocate') => {
+    setTabSelection({ sourceParam: tabParam || '', tab });
+  };
   const [reportAction, setReportAction] = useState<'breakdown' | 'line-change'>('breakdown');
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [assetHistoryCount, setAssetHistoryCount] = useState<number>(0);
@@ -121,7 +136,12 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const [ppmNotes, setPpmNotes] = useState('');
   const [checkedPpmActivities, setCheckedPpmActivities] = useState<string[]>([]);
   const [isLoadingPpmSchedule, setIsLoadingPpmSchedule] = useState(false);
-  const activePpmSchedule = ppmList.find((schedule) => schedule.status !== 'COMPLETED') || null;
+  const activePpmSchedule =
+    (ppmIdParam
+      ? ppmList.find((schedule) => schedule.id === ppmIdParam && schedule.status !== 'COMPLETED')
+      : null) ||
+    ppmList.find((schedule) => schedule.status !== 'COMPLETED') ||
+    null;
   const completedThisMonth = ppmList.find((schedule) => {
     if (schedule.status !== 'COMPLETED' || !schedule.completedAt) return false;
     const completedAt = new Date(schedule.completedAt);

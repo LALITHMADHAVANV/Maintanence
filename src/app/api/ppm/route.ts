@@ -3,6 +3,7 @@ import { getDatabase, TenantError } from '@/lib/mongodb';
 import { Machine, PPMSchedule } from '@/types/cmms';
 import { canManageOperations, isTechnicalRole } from '@/lib/constants/roles';
 import { hasAllUnitsAccess } from '@/lib/constants/units';
+import { notifyPpmAssignedPush } from '@/lib/services/pushNotificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -91,6 +92,20 @@ export async function POST(req: Request) {
           },
         }))
       );
+      const assignedFirst = prepared.find(({ doc }) => typeof doc.assignedTo === 'string' && doc.assignedTo.trim());
+      if (assignedFirst) {
+        const firstDoc = assignedFirst.doc;
+        void notifyPpmAssignedPush(db, {
+          ppmId: String(firstDoc.id),
+          machineId: String(firstDoc.machineId),
+          task: String(firstDoc.task),
+          frequency: typeof firstDoc.frequency === 'string' ? firstDoc.frequency : null,
+          nextDue: typeof firstDoc.nextDue === 'string' ? firstDoc.nextDue : null,
+          unit: typeof firstDoc.unit === 'string' ? firstDoc.unit : null,
+          assignedTo: String(firstDoc.assignedTo),
+          actorId: db.sessionUser?.uid,
+        }).catch((err) => console.warn('Bulk PPM push notification failed:', err));
+      }
       return NextResponse.json({
         success: true,
         count: prepared.length,
@@ -107,6 +122,17 @@ export async function POST(req: Request) {
       },
       { upsert: true }
     );
+
+    void notifyPpmAssignedPush(db, {
+      ppmId: String(item.id),
+      machineId: String(item.machineId),
+      task: String(item.task),
+      frequency: typeof item.frequency === 'string' ? item.frequency : null,
+      nextDue: typeof item.nextDue === 'string' ? item.nextDue : null,
+      unit: typeof item.unit === 'string' ? item.unit : null,
+      assignedTo: typeof item.assignedTo === 'string' ? item.assignedTo : null,
+      actorId: db.sessionUser?.uid,
+    }).catch((err) => console.warn('PPM push notification failed:', err));
 
     return NextResponse.json({ success: true, message: `PPM schedule ${item.id} saved in ${db.companyName}` });
   } catch (err: unknown) {

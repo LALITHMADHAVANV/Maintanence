@@ -452,3 +452,46 @@ export async function notifyUnitRelocationPush(
     }
   );
 }
+
+export async function notifyPpmAssignedPush(
+  dbHandle: PushDbHandle,
+  params: {
+    ppmId: string;
+    machineId: string;
+    task: string;
+    frequency?: string | null;
+    nextDue?: string | null;
+    unit?: string | null;
+    assignedTo?: string | null;
+    actorId?: string;
+  }
+): Promise<void> {
+  const companySlug = isTenantDb(dbHandle) ? dbHandle.tenant : dbHandle.companySlug;
+  const assignee = params.assignedTo?.trim();
+  const isElec = /elec|motor/i.test(params.task || '');
+  const roles: UserRole[] = assignee
+    ? []
+    : isElec
+      ? ['ELECTRICIAN', 'SENIOR_ELECTRICIAN', 'SERVICE_MECHANIC']
+      : ['MECHANIC', 'SENIOR_MECHANIC', 'SERVICE_MECHANIC'];
+
+  await sendCompanyPushNotification(
+    dbHandle,
+    {
+      roles,
+      userNames: assignee ? [assignee] : [],
+      unit: params.unit,
+      excludeUserId: params.actorId,
+    },
+    {
+      title: assignee ? `PPM assigned: ${params.machineId}` : `PPM scheduled: ${params.machineId}`,
+      body: `${params.task}${params.frequency ? ` (${params.frequency})` : ''} · Due ${params.nextDue || 'Scheduled'}. Open to start checklist.`,
+      data: {
+        type: 'PPM_SCHEDULED',
+        ppmId: String(params.ppmId),
+        machineId: String(params.machineId),
+        url: `/${companySlug}/scan/${encodeURIComponent(params.machineId)}?tab=ppm&ppmId=${encodeURIComponent(params.ppmId)}`,
+      },
+    }
+  );
+}
