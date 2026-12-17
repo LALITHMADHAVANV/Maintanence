@@ -565,7 +565,7 @@ export function Sidebar() {
   }, [currentRole]);
 
   const sidebarContent = (
-    <div className="workspace-sidebar sidebar-expanded flex flex-col h-full select-none border-r">
+    <div className="workspace-sidebar sidebar-expanded flex flex-col h-full overflow-hidden select-none border-r">
       {/* ─── Top Brand Header (matching reference image) ─── */}
       <div className="shrink-0 p-4 border-b border-slate-100 flex flex-col gap-1">
         <div className="flex items-center justify-between">
@@ -662,7 +662,7 @@ export function Sidebar() {
       </nav>
 
       {/* ─── Bottom User Profile Dock (matching reference image) ─── */}
-      <div className="sidebar-profile p-3 border-t border-slate-100">
+      <div className="sidebar-profile shrink-0 p-3 border-t border-slate-100">
         <div className="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 transition">
           <div className="flex items-center gap-2.5 min-w-0">
             {/* Green circular avatar */}
@@ -697,9 +697,9 @@ export function Sidebar() {
   );
 
   const collapsedSidebarContent = (
-    <div className="workspace-sidebar flex flex-col h-full select-none border-r w-[72px] shrink-0 items-center py-3.5 px-2 justify-between">
+    <div className="workspace-sidebar flex flex-col h-full overflow-hidden select-none border-r w-[72px] shrink-0 items-center py-3.5 px-2 justify-between">
       {/* ─── Top Brand & Navigation Controls ─── */}
-      <div className="flex flex-col items-center gap-2.5 w-full">
+      <div className="flex shrink-0 flex-col items-center gap-2.5 w-full">
         {/* Brand Text */}
         <Link
           href={`/${companySlug}/dashboard`}
@@ -725,20 +725,22 @@ export function Sidebar() {
       </div>
 
       {/* ─── Middle: Quick Icon Navigation Area ─── */}
-      <div className="flex-1 w-full overflow-y-auto no-scrollbar py-2 flex flex-col items-center gap-2">
+      <div className="min-h-0 flex-1 w-full overflow-y-auto overscroll-contain no-scrollbar py-2 flex flex-col items-center gap-2">
         {navSections.map((section, sIdx) => (
           <React.Fragment key={section.title || sIdx}>
-            {sIdx > 0 && <div className="w-8 h-px bg-slate-200 my-1" />}
+            {sIdx > 0 && <div className="w-8 h-px shrink-0 bg-slate-200 my-1" />}
             {section.items.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href;
+              const cleanPath = pathname.replace(/^\/[^/]+(?=\/dashboard)/, '');
+              const cleanItemHref = item.href.replace(/^\/[^/]+(?=\/dashboard)/, '');
+              const isActive = cleanPath === cleanItemHref || pathname === item.href;
               const hasBadge = Boolean(item.badge);
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition cursor-pointer ${isActive
+                  className={`relative w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition cursor-pointer ${isActive
                       ? 'bg-[#e6f7f4] border border-[#a7f3d0] text-[#00897b] font-bold shadow-2xs ring-1 ring-[#00897b]/20'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/60 hover:border-slate-300'
                     }`}
@@ -756,7 +758,7 @@ export function Sidebar() {
       </div>
 
       {/* ─── Bottom Capsule matching screenshot ─── */}
-      <div className="w-full bg-slate-50 border border-slate-200/90 rounded-2xl p-1.5 flex flex-col items-center gap-2.5 mt-2 shadow-2xs">
+      <div className="w-full shrink-0 bg-slate-50 border border-slate-200/90 rounded-2xl p-1.5 flex flex-col items-center gap-2.5 mt-2 shadow-2xs">
         {/* User avatar circle */}
         <div
           className="w-9 h-9 rounded-full bg-[#52c41a] text-white font-extrabold flex items-center justify-center text-sm shadow-xs"
@@ -795,7 +797,7 @@ export function Sidebar() {
   return (
     <>
       {/* Mobile Top App Bar (Only visible on small screens) */}
-      <div className="lg:hidden bg-white text-slate-900 px-4 py-3 flex items-center justify-between border-b border-slate-200 sticky top-0 z-40">
+      <div className="lg:hidden shrink-0 bg-white text-slate-900 px-4 py-3 flex items-center justify-between border-b border-slate-200 sticky top-0 z-40">
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setIsMobileOpen(true)}
@@ -841,7 +843,7 @@ export function Sidebar() {
 
       {/* Desktop Sticky Left Sidebar (Full w-64 or Collapsed w-[72px]) */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-dvh bg-white z-30 transition-all duration-150 ${isNavHidden ? 'w-[72px]' : 'w-[220px]'
+        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-dvh overflow-hidden bg-white z-30 transition-all duration-150 ${isNavHidden ? 'w-[72px]' : 'w-[220px]'
           }`}
       >
         {isNavHidden ? collapsedSidebarContent : sidebarContent}

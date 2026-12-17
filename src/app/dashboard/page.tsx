@@ -93,15 +93,21 @@ export default function DashboardPage() {
   const activeRole: UserRole = normalizeRole(user?.role || role);
 
   useEffect(() => {
-    if (!user || activeRole !== 'STORE_PERSON') return;
+    if (!user) return;
     const refresh = () => {
-      if (document.visibilityState === 'visible') void fetchRepairsOnce();
+      if (document.visibilityState !== 'visible') return;
+      void fetchMachinesOnce(true);
+      void fetchRepairsOnce(true);
+      void fetchPPMSchedulesOnce(true);
     };
-    const timer = window.setInterval(refresh, 15000);
+    const intervalMs = activeRole === 'STORE_PERSON' ? 15000 : 30000;
+    const timer = window.setInterval(refresh, intervalMs);
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
     };
   }, [user, activeRole]);
 
@@ -123,8 +129,18 @@ export default function DashboardPage() {
   const scopedPpmSchedules = useMemo(() => {
     if (!effectiveUnit || effectiveUnit === 'All Units') return ppmSchedules;
     const machineIdSet = new Set(scopedMachines.map((m) => (m.id || '').toUpperCase()));
-    return ppmSchedules.filter((p) => !p.machineId || machineIdSet.has((p.machineId || '').toUpperCase()));
-  }, [ppmSchedules, scopedMachines, effectiveUnit]);
+    const userIds = new Set(
+      [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]
+        .map((v) => v?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v))
+    );
+    return ppmSchedules.filter((p) => {
+      if (!p.machineId || machineIdSet.has((p.machineId || '').toUpperCase())) return true;
+      if (p.unit && matchesUnit(p.unit, effectiveUnit)) return true;
+      if (p.assignedTo && userIds.has(p.assignedTo.trim().toLowerCase())) return true;
+      return false;
+    });
+  }, [ppmSchedules, scopedMachines, effectiveUnit, user?.name, user?.username, user?.employeeId, user?.uid, user?.email]);
 
   const scopedParts = useMemo(() => {
     // Spare parts are factory-wide inventory, categorized and mapped by machine type

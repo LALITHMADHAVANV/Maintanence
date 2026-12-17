@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { sendTelegramAlert } from '@/lib/services/telegramService';
 import { notifyBreakdownPush, notifyUnitRelocationPush } from '@/lib/services/pushNotificationService';
 import { isTechnicalRole } from '@/lib/constants/roles';
+import { normalizeUnit } from '@/lib/constants/units';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     );
     if (!machine) return NextResponse.json({ error: 'Asset not found.' }, { status: 404 });
     const escapedMachineId = String(machine.id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const [lastRepair, ppmSchedules, rawTechnicians] = await Promise.all([
+    const [lastRepair, ppmSchedules, rawTechnicians, pendingUnitRelocation] = await Promise.all([
       db.collection<RepairTicket>('repair_tickets').findOne(
         { machineId: { $regex: `^${escapedMachineId}$`, $options: 'i' } },
         {
@@ -51,6 +52,10 @@ export async function GET(request: Request) {
         { status: { $ne: 'INACTIVE' } },
         { projection: { _id: 0, name: 1, role: 1, unit: 1 } },
       ).toArray(),
+      db.collection('unit_relocation_requests').findOne(
+        { machineId: { $regex: `^${escapedMachineId}$`, $options: 'i' }, status: 'PENDING' },
+        { projection: { _id: 0, id: 1, currentUnit: 1, targetUnit: 1, requestedAt: 1, requestedBy: 1, status: 1 } },
+      ),
     ]);
     const technicians = rawTechnicians
       .filter((technician) => isTechnicalRole(technician.role) && typeof technician.name === 'string' && technician.name.trim())
@@ -60,7 +65,7 @@ export async function GET(request: Request) {
         unit: technician.unit || 'All Units',
       }));
     return NextResponse.json(
-      { success: true, data: machine, lastRepair, ppmSchedules, technicians },
+      { success: true, data: machine, lastRepair, ppmSchedules, technicians, pendingUnitRelocation },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
@@ -143,20 +148,37 @@ export async function POST(request: Request) {
 }
 
 async function requestUnitRelocation(companySlug: string, id: string, input: Record<string, unknown>) {
-  const targetUnit = input.targetUnit;
+  const targetUnit = typeof input.targetUnit === 'string' ? input.targetUnit.trim() : '';
   const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  const requestedBy = typeof input.requestedBy === 'string' && input.requestedBy.trim()
+    ? input.requestedBy.trim().slice(0, 120)
+    : 'QR scan';
   const allowedUnits: string[] = ['UNIT - 1', 'UNIT-2'];
-  if (typeof targetUnit !== 'string' || !allowedUnits.includes(targetUnit) || reason.length > 300) {
+  if (!targetUnit || targetUnit.length > 80 || reason.length > 300) {
     return NextResponse.json({ error: 'Select a valid destination unit and keep the reason under 300 characters.' }, { status: 400 });
   }
 
   try {
     const { db, company } = await getCompanyDatabase(companySlug);
-    const machine = await db.collection<Machine>('machines').findOne({ id });
+    const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const machine = await db.collection<Machine>('machines').findOne({ id: { $regex: `^${escapedId}$`, $options: 'i' } });
     if (!machine) return NextResponse.json({ error: 'Asset not found.' }, { status: 404 });
     if (machine.status === 'SCRAP') return NextResponse.json({ error: 'This asset is decommissioned.' }, { status: 409 });
+    const knownUnits = new Set(
+      [
+        ...allowedUnits,
+        ...(await db.collection('machines').distinct('unit')),
+        ...(await db.collection('users').distinct('unit')),
+      ]
+        .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+        .map((value) => normalizeUnit(value))
+        .filter((norm) => norm && norm !== 'allunits' && norm !== 'all')
+    );
+    if (!knownUnits.has(normalizeUnit(targetUnit))) {
+      return NextResponse.json({ error: 'Select a valid destination unit.' }, { status: 400 });
+    }
     const currentUnit = machine.unit || 'UNIT - 1';
-    if (currentUnit.toLowerCase().replace(/[^a-z0-9]/g, '') === targetUnit.toLowerCase().replace(/[^a-z0-9]/g, '')) {
+    if (normalizeUnit(currentUnit) === normalizeUnit(targetUnit)) {
       return NextResponse.json({ error: 'Choose a different destination unit.' }, { status: 400 });
     }
 
@@ -175,10 +197,10 @@ async function requestUnitRelocation(companySlug: string, id: string, input: Rec
       targetUnit,
       currentLine: machine.currentLine,
       currentStationNo: machine.stationNo || '',
-      machineLastMovedAt: machine.lastMovedAt,
+      machineLastMovedAt: machine.lastMovedAt ?? null,
       reason,
       requestedAt: new Date().toISOString(),
-      requestedBy: 'QR scan',
+      requestedBy,
       status: 'PENDING',
       company: company.name,
       companySlug: company.slug,
@@ -194,7 +216,7 @@ async function requestUnitRelocation(companySlug: string, id: string, input: Rec
             fromUnit: currentUnit,
             toUnit: targetUnit,
             status: 'PENDING',
-            requestedBy: 'QR scan',
+            requestedBy,
           }
         );
       } catch (error) {

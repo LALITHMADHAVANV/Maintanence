@@ -20,6 +20,7 @@ import {
 import type { Machine, RepairTicket, PPMSchedule } from '@/types/cmms';
 import { FACTORY_MECHANICS_ROSTER } from '@/lib/constants/mechanics';
 import { isTechnicalRole } from '@/lib/constants/roles';
+import { useAuth } from '@/context/AuthContext';
 import { canFollowServiceRepairs } from '@/lib/serviceRepairs';
 import { ServiceStationMachineList } from './ServiceStationMachineList';
 
@@ -72,6 +73,20 @@ function toDateKey(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function toIstDateKey(value?: string | null): string {
+  if (!value) return '';
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return trimmed.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(parsed);
+}
+
 export function MaintenanceMilestonesAndTasks({
   repairs = [],
   ppmSchedules = [],
@@ -93,8 +108,10 @@ export function MaintenanceMilestonesAndTasks({
   onOpenFullCalendar,
 }: MaintenanceMilestonesAndTasksProps) {
   const router = useRouter();
+  const { user } = useAuth();
+  const companySlug = (user?.companySlug || 'sahana').toLowerCase();
   const isSenior = canFollowServiceRepairs(role);
-  const todayKey = useMemo(() => toDateKey(new Date()), []);
+  const todayKey = useMemo(() => toIstDateKey(new Date().toISOString()), []);
   const [activeTab, setActiveTab] = useState<'schedules' | 'month_grid'>(
     () => defaultTab ?? (isSenior ? 'schedules' : 'month_grid')
   );
@@ -140,13 +157,13 @@ export function MaintenanceMilestonesAndTasks({
 
     // Active repairs relevant for today
     const activeRepairs = repairs
-      .filter((r) => r.status !== 'COMPLETED')
+      .filter((r) => r.status !== 'COMPLETED' && r.status !== 'REJECTED')
       .map((t) => {
         const mch = machines.find((m) => m.id === t.machineId);
         const reported = t.reportedAt ? new Date(t.reportedAt) : today;
         reported.setHours(0, 0, 0, 0);
         const isCritical = t.urgency === 'CRITICAL';
-        const isReportedToday = t.reportedAt && t.reportedAt.startsWith(todayKey);
+        const isReportedToday = toIstDateKey(t.reportedAt) === todayKey;
 
         const dueDateFormatted = reported.toLocaleDateString('en-GB', {
           day: 'numeric',
@@ -219,7 +236,7 @@ export function MaintenanceMilestonesAndTasks({
             ? 'bg-rose-50 text-rose-800 border border-rose-200'
             : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
           rawPriority: isOverdue ? 0 : isDueToday ? 1 : 3,
-          assignedTo: 'PPM Team',
+          assignedTo: ppm.assignedTo || 'PPM Team',
           ppmObj: ppm,
         };
       });
@@ -270,12 +287,27 @@ export function MaintenanceMilestonesAndTasks({
       const isToday = dStr === todayKey;
 
       const dayRepairs = repairs.filter(
-        (r) => r.status !== 'COMPLETED' && r.reportedAt && r.reportedAt.startsWith(dStr)
+        (r) => r.status !== 'COMPLETED' && r.status !== 'REJECTED' && toIstDateKey(r.reportedAt) === dStr
       );
-      const dayPpms = ppmSchedules.filter((p) => p.status !== 'COMPLETED' && p.nextDue === dStr);
-      const workCount = dayRepairs.length + dayPpms.length;
+      const additionalTodayRepairs = isToday
+        ? repairs.filter(
+            (r) =>
+              r.status !== 'COMPLETED' &&
+              r.status !== 'REJECTED' &&
+              (r.urgency === 'CRITICAL' || r.status === 'IN_PROGRESS') &&
+              !dayRepairs.some((dr) => dr.id === r.id)
+          )
+        : [];
+      const dayPpms = ppmSchedules.filter((p) => {
+        if (p.status === 'COMPLETED') return false;
+        const dueKey = toIstDateKey(p.nextDue);
+        if (dueKey === dStr) return true;
+        return isToday && (p.status === 'OVERDUE' || (Boolean(dueKey) && dueKey < todayKey));
+      });
+      const allDayRepairs = [...dayRepairs, ...additionalTodayRepairs];
+      const workCount = allDayRepairs.length + dayPpms.length;
 
-      const hasCritical = dayRepairs.some((r) => r.urgency === 'CRITICAL');
+      const hasCritical = allDayRepairs.some((r) => r.urgency === 'CRITICAL');
 
       cells.push({
         dayNumber: d,
@@ -336,19 +368,23 @@ export function MaintenanceMilestonesAndTasks({
     const dateRepairs = repairs.filter(
       (r) =>
         r.status !== 'COMPLETED' &&
-        r.reportedAt &&
-        r.reportedAt.startsWith(selectedGridDate)
+        r.status !== 'REJECTED' &&
+        toIstDateKey(r.reportedAt) === selectedGridDate
     );
 
-    const datePpms = ppmSchedules.filter(
-      (p) => p.status !== 'COMPLETED' && p.nextDue === selectedGridDate
-    );
+    const datePpms = ppmSchedules.filter((p) => {
+      if (p.status === 'COMPLETED') return false;
+      const dueKey = toIstDateKey(p.nextDue);
+      if (dueKey === selectedGridDate) return true;
+      return isToday && (p.status === 'OVERDUE' || (Boolean(dueKey) && dueKey < todayKey));
+    });
 
     // If selected date is today, also include active critical/in-progress repairs that need attention today
     const additionalRepairs = isToday
       ? repairs.filter(
         (r) =>
           r.status !== 'COMPLETED' &&
+          r.status !== 'REJECTED' &&
           (r.urgency === 'CRITICAL' || r.status === 'IN_PROGRESS') &&
           !dateRepairs.some((dr) => dr.id === r.id)
       )
@@ -420,7 +456,7 @@ export function MaintenanceMilestonesAndTasks({
         statusBadgeStyle: isOverdue
           ? 'bg-rose-50 text-rose-800 border border-rose-200'
           : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
-        attendedBy: 'PPM Specialist',
+        attendedBy: p.assignedTo || 'PPM Specialist',
         ppmObj: p,
       };
     });
@@ -532,12 +568,12 @@ export function MaintenanceMilestonesAndTasks({
                 if (onOpenFullCalendar) {
                   onOpenFullCalendar();
                 } else {
-                  router.push('/dashboard/calendar');
+                  router.push(`/${companySlug}/dashboard/calendar`);
                 }
               }}
               className={`${compact ? 'text-[11px]' : 'text-xs'} font-bold text-indigo-600 hover:text-indigo-800 transition flex items-center gap-1 cursor-pointer shrink-0`}
             >
-              <span>Full calendar →</span>
+              <span>{isSenior ? 'Full calendar →' : 'Pending Tasks →'}</span>
             </button>
           </div>
         </div>

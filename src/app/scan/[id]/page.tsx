@@ -107,6 +107,14 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const [relocateReason, setRelocateReason] = useState('');
   const [targetUnit, setTargetUnit] = useState('');
   const [unitRelocationRequestId, setUnitRelocationRequestId] = useState('');
+  const [pendingUnitRelocation, setPendingUnitRelocation] = useState<{
+    id: string;
+    currentUnit: string;
+    targetUnit: string;
+    requestedAt?: string;
+    requestedBy?: string;
+    status: string;
+  } | null>(null);
 
   // Preventive Maintenance Form
   const [ppmPerformedBy, setPpmPerformedBy] = useState('');
@@ -179,6 +187,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
         if (Array.isArray(data.ppmSchedules)) {
           setPpmList(data.ppmSchedules);
         }
+        setPendingUnitRelocation(data.pendingUnitRelocation || null);
         setTargetLine(data.data.currentLine);
         setTargetStation(data.data.stationNo);
         const sourceUnit = data.data.unit || 'UNIT - 1';
@@ -403,12 +412,21 @@ function ScanContent({ companySlug }: { companySlug: string }) {
           action: 'unit-relocation-request',
           targetUnit,
           reason: relocateReason,
+          requestedBy: user?.name || undefined,
         }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Failed to submit unit relocation request.');
       if (typeof result.requestId !== 'string') throw new Error('The server did not return a relocation request ID.');
       setUnitRelocationRequestId(result.requestId);
+      setPendingUnitRelocation({
+        id: result.requestId,
+        currentUnit: machine.unit || 'UNIT - 1',
+        targetUnit,
+        requestedAt: new Date().toISOString(),
+        requestedBy: user?.name || 'QR scan',
+        status: 'PENDING',
+      });
       setRelocateReason('');
       showToast('Unit relocation request sent for approval.', 'success');
     } catch (error) {
@@ -934,6 +952,20 @@ function ScanContent({ companySlug }: { companySlug: string }) {
                   <p className="mt-2 text-xs text-emerald-800">
                     The asset will transfer to {targetUnit} only after one of them approves the request.
                   </p>
+                </section>
+              ) : pendingUnitRelocation ? (
+                <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-center" role="status">
+                  <Clock className="mx-auto h-8 w-8 text-amber-600" />
+                  <h2 className="mt-2 text-sm font-bold text-amber-900">Unit relocation request pending</h2>
+                  <p className="mt-1 text-xs text-amber-800">
+                    Request <span className="font-mono font-bold">{pendingUnitRelocation.id}</span> to move this asset from{' '}
+                    <strong>{pendingUnitRelocation.currentUnit}</strong> to <strong>{pendingUnitRelocation.targetUnit}</strong> is awaiting approval.
+                  </p>
+                  {pendingUnitRelocation.requestedBy && (
+                    <p className="mt-1 text-[11px] text-amber-700">
+                      Requested by {pendingUnitRelocation.requestedBy}
+                    </p>
+                  )}
                 </section>
               ) : (
                 <form onSubmit={handleUnitRelocationRequest} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">

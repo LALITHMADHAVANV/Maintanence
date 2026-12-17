@@ -57,6 +57,7 @@ export interface DrillDownMeta {
   fault?: string;
   riskLevel?: 'HIGH' | 'MEDIUM' | 'LOW';
   assignedTo?: string;
+  assignedIds?: string[];
   filterDefault?: string;
   kitCode?: string;
   [key: string]: any;
@@ -158,17 +159,27 @@ export function WidgetDrilldownDrawer({
 
     // 1. OPEN TICKETS
     if (type === 'open_tickets') {
-      const open = repairs.filter((r) => r.status !== 'COMPLETED');
-      const assignedToName = meta?.assignedTo?.toLowerCase();
-      const myOpen = assignedToName
-        ? open.filter((r) => r.attendedBy && r.attendedBy.toLowerCase() === assignedToName)
-        : [];
-      const criticalCount = open.filter((r) => r.urgency === 'CRITICAL').length;
-      const inProgressCount = open.filter((r) => r.status === 'IN_PROGRESS').length;
-      const assignedCount = open.filter((r) => r.status === 'ASSIGNED').length;
-      const pendingCount = open.filter((r) => r.status === 'PENDING').length;
-      const totalDowntime = open.reduce((sum, r) => sum + (r.downtimeMinutes || 0), 0);
-      const avgDowntime = open.length > 0 ? Math.round(totalDowntime / open.length) : 0;
+      const open = repairs.filter((r) => r.status !== 'COMPLETED' && r.status !== 'REJECTED');
+      const assignedIds = new Set(
+        [meta?.assignedTo, ...(meta?.assignedIds || [])]
+          .map((v) => v?.trim().toLowerCase())
+          .filter((v): v is string => Boolean(v))
+      );
+      const assignedFirst = (meta?.assignedTo || '').trim().toLowerCase().split(' ')[0] || '';
+      const matchesAssignee = (r: RepairTicket) => {
+        if (assignedIds.size === 0) return false;
+        if (r.serviceMechanicId && assignedIds.has(r.serviceMechanicId.trim().toLowerCase())) return true;
+        if (!r.attendedBy) return false;
+        const att = r.attendedBy.trim().toLowerCase();
+        if (assignedIds.has(att)) return true;
+        return assignedFirst.length > 2 && att.includes(assignedFirst);
+      };
+      const myOpen = assignedIds.size > 0 ? open.filter(matchesAssignee) : [];
+      const baseScope = (activeFilter === 'my_tickets' || activeFilter === 'mine') && assignedIds.size > 0 ? myOpen : open;
+      const criticalCount = baseScope.filter((r) => r.urgency === 'CRITICAL').length;
+      const inProgressCount = baseScope.filter((r) => r.status === 'IN_PROGRESS').length;
+      const totalDowntime = baseScope.reduce((sum, r) => sum + (r.downtimeMinutes || 0), 0);
+      const avgDowntime = baseScope.length > 0 ? Math.round(totalDowntime / baseScope.length) : 0;
 
       let filtered = open;
       if (activeFilter === 'my_tickets' || activeFilter === 'mine') {
@@ -197,19 +208,19 @@ export function WidgetDrilldownDrawer({
       }
 
       const filterPills = [
-        ...(assignedToName ? [{ id: 'my_tickets', label: `My Tickets (${myOpen.length})` }] : []),
+        ...(assignedIds.size > 0 ? [{ id: 'my_tickets', label: `My Tickets (${myOpen.length})` }] : []),
         { id: 'all', label: `All (${open.length})` },
-        { id: 'critical', label: `Critical (${criticalCount})` },
-        { id: 'in_progress', label: `In Progress (${inProgressCount})` },
-        { id: 'assigned', label: `Assigned (${assignedCount})` },
-        { id: 'pending', label: `Pending (${pendingCount})` },
+        { id: 'critical', label: `Critical (${open.filter((r) => r.urgency === 'CRITICAL').length})` },
+        { id: 'in_progress', label: `In Progress (${open.filter((r) => r.status === 'IN_PROGRESS').length})` },
+        { id: 'assigned', label: `Assigned (${open.filter((r) => r.status === 'ASSIGNED').length})` },
+        { id: 'pending', label: `Pending (${open.filter((r) => r.status === 'PENDING').length})` },
       ];
 
       return {
         categoryTitle: 'MAINTENANCE DRILL-DOWN',
         mainTitle: title || `Open Tickets: ${open.length}`,
         kpiCards: [
-          { label: 'Total Open', value: open.length, color: 'text-indigo-600' },
+          { label: 'Total Open', value: baseScope.length, color: 'text-indigo-600' },
           { label: 'Critical', value: criticalCount, color: 'text-rose-600' },
           { label: 'In Progress', value: inProgressCount, color: 'text-amber-600' },
           { label: 'Avg Downtime', value: `${avgDowntime}m`, color: 'text-slate-800' },
@@ -243,6 +254,21 @@ export function WidgetDrilldownDrawer({
 
     // 2. ON SCHEDULE (PPM)
     if (type === 'on_schedule') {
+      const assignedIds = new Set(
+        [meta?.assignedTo, ...(meta?.assignedIds || [])]
+          .map((v) => v?.trim().toLowerCase())
+          .filter((v): v is string => Boolean(v))
+      );
+      const assignedFirst = (meta?.assignedTo || '').trim().toLowerCase().split(' ')[0] || '';
+      const myPpm = assignedIds.size > 0
+        ? ppmSchedules.filter((p) => {
+            if (p.status === 'COMPLETED') return false;
+            if (!p.assignedTo) return true;
+            const aClean = p.assignedTo.trim().toLowerCase();
+            if (assignedIds.has(aClean)) return true;
+            return assignedFirst.length > 2 && aClean.includes(assignedFirst);
+          })
+        : [];
       const completed = ppmSchedules.filter((p) => p.status === 'COMPLETED').length;
       const dueSoon = ppmSchedules.filter((p) => p.status === 'DUE_SOON').length;
       const overdue = ppmSchedules.filter((p) => p.status === 'OVERDUE').length;
@@ -250,7 +276,8 @@ export function WidgetDrilldownDrawer({
       const complianceRate = ppmSchedules.length > 0 ? Math.round((completed / ppmSchedules.length) * 100) : 100;
 
       let filtered = ppmSchedules;
-      if (activeFilter === 'completed') filtered = ppmSchedules.filter((p) => p.status === 'COMPLETED');
+      if (activeFilter === 'mine' || (activeFilter === 'all' && assignedIds.size > 0 && meta?.filterDefault === 'mine')) filtered = myPpm;
+      else if (activeFilter === 'completed') filtered = ppmSchedules.filter((p) => p.status === 'COMPLETED');
       else if (activeFilter === 'due_soon') filtered = ppmSchedules.filter((p) => p.status === 'DUE_SOON');
       else if (activeFilter === 'overdue') filtered = ppmSchedules.filter((p) => p.status === 'OVERDUE');
       else if (activeFilter === 'pending') filtered = ppmSchedules.filter((p) => p.status === 'PENDING');
@@ -262,7 +289,8 @@ export function WidgetDrilldownDrawer({
             p.id.toLowerCase().includes(q) ||
             p.machineId.toLowerCase().includes(q) ||
             p.task?.toLowerCase().includes(q) ||
-            p.frequency?.toLowerCase().includes(q)
+            p.frequency?.toLowerCase().includes(q) ||
+            p.assignedTo?.toLowerCase().includes(q)
         );
       }
 
@@ -276,6 +304,7 @@ export function WidgetDrilldownDrawer({
           { label: 'Compliance', value: `${complianceRate}%`, color: 'text-emerald-600' },
         ],
         filterPills: [
+          ...(assignedIds.size > 0 ? [{ id: 'mine', label: `My PPMs (${myPpm.length})` }] : []),
           { id: 'all', label: `All (${ppmSchedules.length})` },
           { id: 'completed', label: `Completed (${completed})` },
           { id: 'due_soon', label: `Due Soon (${dueSoon})` },
@@ -301,9 +330,9 @@ export function WidgetDrilldownDrawer({
                 : 'bg-slate-100 text-slate-700',
           },
           actionText: 'View Schedule',
-          actionUrl: `/dashboard/calendar`,
+          actionUrl: `/dashboard/ppm-scheduler`,
         })),
-        bottomAction: { label: 'Manage in Maintenance Schedule Calendar →', url: '/dashboard/calendar' },
+        bottomAction: { label: 'Open PPM Scheduler →', url: '/dashboard/ppm-scheduler' },
       };
     }
 
@@ -444,17 +473,43 @@ export function WidgetDrilldownDrawer({
     // 5. RESOLVED TODAY & COMPLETED
     if (type === 'resolved') {
       const completed = repairs.filter((r) => r.status === 'COMPLETED');
-      const assignedToName = meta?.assignedTo?.toLowerCase();
-      const myResolved = assignedToName
-        ? completed.filter((r) => r.attendedBy && r.attendedBy.toLowerCase() === assignedToName)
+      const assignedIds = new Set(
+        [meta?.assignedTo, ...(meta?.assignedIds || [])]
+          .map((v) => v?.trim().toLowerCase())
+          .filter((v): v is string => Boolean(v))
+      );
+      const assignedFirst = (meta?.assignedTo || '').trim().toLowerCase().split(' ')[0] || '';
+      const istDay = (value?: string | null) => {
+        if (!value) return '';
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return value.slice(0, 10);
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(parsed);
+      };
+      const todayIst = istDay(new Date().toISOString());
+      const myResolved = assignedIds.size > 0
+        ? completed.filter((r) => {
+            if (r.serviceMechanicId && assignedIds.has(r.serviceMechanicId.trim().toLowerCase())) return true;
+            if (!r.attendedBy) return false;
+            const att = r.attendedBy.trim().toLowerCase();
+            if (assignedIds.has(att)) return true;
+            return assignedFirst.length > 2 && att.includes(assignedFirst);
+          })
         : [];
-      const totalDowntime = completed.reduce((sum, r) => sum + (r.downtimeMinutes || 0), 0);
-      const avgMTTR = completed.length > 0 ? Math.round(totalDowntime / completed.length) : 0;
-      const mechanical = completed.filter((r) => r.faultCategory?.toLowerCase().includes('mechanical')).length;
-      const electrical = completed.filter((r) => r.faultCategory?.toLowerCase().includes('electrical')).length;
+      const myResolvedToday = myResolved.filter((r) => istDay(r.resolvedAt || r.completedAt || r.reportedAt) === todayIst);
+      const baseScope = activeFilter === 'my_resolved_today' && assignedIds.size > 0
+        ? myResolvedToday
+        : (activeFilter === 'my_resolved' || activeFilter === 'mine') && assignedIds.size > 0
+          ? myResolved
+          : completed;
+      const totalDowntime = baseScope.reduce((sum, r) => sum + (r.downtimeMinutes || 0), 0);
+      const avgMTTR = baseScope.length > 0 ? Math.round(totalDowntime / baseScope.length) : 0;
+      const mechanical = baseScope.filter((r) => r.faultCategory?.toLowerCase().includes('mechanical')).length;
+      const electrical = baseScope.filter((r) => r.faultCategory?.toLowerCase().includes('electrical')).length;
 
       let filtered = completed;
-      if (activeFilter === 'my_resolved' || activeFilter === 'mine') {
+      if (activeFilter === 'my_resolved_today') {
+        filtered = myResolvedToday;
+      } else if (activeFilter === 'my_resolved' || activeFilter === 'mine') {
         filtered = myResolved;
       } else if (activeFilter === 'mechanical') {
         filtered = completed.filter((r) => r.faultCategory?.toLowerCase().includes('mechanical'));
@@ -475,17 +530,20 @@ export function WidgetDrilldownDrawer({
       }
 
       const filterPills = [
-        ...(assignedToName ? [{ id: 'my_resolved', label: `My Resolved (${myResolved.length})` }] : []),
+        ...(assignedIds.size > 0 ? [
+          { id: 'my_resolved_today', label: `Today (${myResolvedToday.length})` },
+          { id: 'my_resolved', label: `My Total (${myResolved.length})` },
+        ] : []),
         { id: 'all', label: `All (${completed.length})` },
-        { id: 'mechanical', label: `Mechanical (${mechanical})` },
-        { id: 'electrical', label: `Electrical (${electrical})` },
+        { id: 'mechanical', label: `Mechanical (${completed.filter((r) => r.faultCategory?.toLowerCase().includes('mechanical')).length})` },
+        { id: 'electrical', label: `Electrical (${completed.filter((r) => r.faultCategory?.toLowerCase().includes('electrical')).length})` },
       ];
 
       return {
         categoryTitle: 'PERFORMANCE DRILL-DOWN',
-        mainTitle: title || `Resolved Work Orders & Repairs: ${completed.length}`,
+        mainTitle: title || `Resolved Work Orders & Repairs: ${baseScope.length}`,
         kpiCards: [
-          { label: 'Total Resolved', value: completed.length, color: 'text-teal-600' },
+          { label: 'Total Resolved', value: baseScope.length, color: 'text-teal-600' },
           { label: 'Avg MTTR', value: `${avgMTTR}m`, color: 'text-indigo-600' },
           { label: 'Mechanical', value: mechanical, color: 'text-slate-800' },
           { label: 'Electrical', value: electrical, color: 'text-slate-800' },

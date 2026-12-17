@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, Check, CheckCircle2, Clock3, History, Search, XCircle } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { normalizeRole } from '@/lib/constants/roles';
+import { apiFetch, fetchMachinesOnce, fetchPPMSchedulesOnce, fetchRepairsOnce } from '@/lib/services/cmmsService';
 import type { UnitRelocationRequest } from '@/types/cmms';
 
 type RequestView = 'PENDING' | 'HISTORY';
@@ -20,11 +21,26 @@ export default function UnitRelocationRequestsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [reviewingId, setReviewingId] = useState('');
 
+  const loadRequests = useCallback(async (showError = false) => {
+    if (!canReview) return;
+    try {
+      const response = await apiFetch('/api/unit-relocation-requests', { cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to load unit relocation requests.');
+      if (!Array.isArray(result.requests)) throw new Error('The server returned invalid relocation request data.');
+      setRequests(result.requests);
+    } catch (error) {
+      console.error('Failed to load unit relocation requests:', error);
+      if (showError) showToast(error instanceof Error ? error.message : 'Unable to load unit relocation requests.', 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [canReview, showToast]);
+
   useEffect(() => {
     if (!canReview) return;
-
     let active = true;
-    fetch('/api/unit-relocation-requests', { cache: 'no-store' })
+    apiFetch('/api/unit-relocation-requests', { cache: 'no-store' })
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Unable to load unit relocation requests.');
@@ -39,10 +55,21 @@ export default function UnitRelocationRequestsPage() {
         if (active) setIsLoading(false);
       });
 
+    const refreshOnFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void loadRequests(false);
+      }
+    };
+    const timer = window.setInterval(refreshOnFocus, 30000);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    window.addEventListener('focus', refreshOnFocus);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+      window.removeEventListener('focus', refreshOnFocus);
     };
-  }, [canReview, showToast]);
+  }, [canReview, loadRequests, showToast]);
 
   const pendingRequests = useMemo(() => requests.filter((request) => request.status === 'PENDING'), [requests]);
   const historyRequests = useMemo(() => requests.filter((request) => request.status !== 'PENDING'), [requests]);
@@ -60,7 +87,7 @@ export default function UnitRelocationRequestsPage() {
   const reviewRequest = async (request: UnitRelocationRequest, decision: 'approve' | 'reject') => {
     setReviewingId(request.id);
     try {
-      const response = await fetch('/api/unit-relocation-requests', {
+      const response = await apiFetch('/api/unit-relocation-requests', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: request.id, decision }),
@@ -73,6 +100,13 @@ export default function UnitRelocationRequestsPage() {
         ? { ...item, status, reviewedAt: new Date().toISOString(), reviewedBy: user?.name || 'Reviewer' }
         : item));
       setActiveView('HISTORY');
+      if (decision === 'approve') {
+        void Promise.allSettled([
+          fetchMachinesOnce(true),
+          fetchPPMSchedulesOnce(true),
+          fetchRepairsOnce(true),
+        ]);
+      }
       showToast(
         decision === 'approve'
           ? `${request.machineId} transferred to ${request.targetUnit}.`

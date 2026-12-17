@@ -1,5 +1,5 @@
 import { canonicalCompanySlug } from './companyIdentity';
-import { canManageOperations } from '@/lib/constants/roles';
+import { canManageOperations, isTechnicalRole } from '@/lib/constants/roles';
 import { MongoClient, Db, Collection, Document, ObjectId } from 'mongodb';
 import { metric } from '@vercel/functions';
 import { validateActiveCompany, CompanyRecord } from './registry';
@@ -300,11 +300,21 @@ export async function resolveTenantFromRequest(req: Request): Promise<{
       [/^\/api\/(?:import)(?:\/|$)/, '/dashboard/settings'],
     ];
     const apiNavPath = apiToNav.find(([pattern]) => pattern.test(path))?.[1];
-    if (dashboardPath.startsWith('/dashboard/') || apiNavPath) {
+    const isSharedDashboardRead = req.method === 'GET' && [
+      '/dashboard/machines',
+      '/dashboard/ppm-scheduler',
+      '/dashboard/calendar',
+      '/dashboard/inventory',
+      '/dashboard/asset-log',
+      '/dashboard/lease-assets',
+    ].includes(apiNavPath || '');
+    const isTechnicianMachinePatch = req.method === 'PATCH' && apiNavPath === '/dashboard/machines' && (isTechnicalRole(account.role) || canManageOperations(account.role));
+    if ((dashboardPath.startsWith('/dashboard/') || apiNavPath) && !isSharedDashboardRead && !isTechnicianMachinePatch) {
       const guardedPath = apiNavPath || dashboardPath;
+      const isCoreTechnicianRoute = isTechnicalRole(account.role) && ['/dashboard/calendar', '/dashboard/scanner', '/dashboard/ppm-scheduler'].includes(guardedPath);
       const link = NAV_ITEMS.find(item => guardedPath === item.path || guardedPath.startsWith(`${item.path}/`));
       if (link && !canAccessRoute(account.role, guardedPath)) throw new TenantError('Administrator access required.', 403, 'FORBIDDEN');
-      if (link) {
+      if (link && !isCoreTechnicianRoute) {
         const nav = await effectiveUserNav(db, sessionUser.uid, account);
         if (!nav.items.includes(link.path)) throw new TenantError('This navigation area is not enabled for your account.', 403, 'NAVIGATION_FORBIDDEN');
       }

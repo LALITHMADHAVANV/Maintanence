@@ -12,7 +12,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="workspace-shell min-h-dvh bg-[#e5e9f0] text-slate-800 flex flex-col lg:flex-row antialiased selection:bg-indigo-500 selection:text-white">
+    <div className="workspace-shell min-h-dvh bg-[#e5e9f0] text-slate-800 flex flex-col lg:flex-row overflow-x-clip antialiased selection:bg-indigo-500 selection:text-white">
       <a href="#main-content" className="skip-navigation">Skip to content</a>
       <Sidebar />
 

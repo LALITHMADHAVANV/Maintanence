@@ -248,10 +248,21 @@ export async function relocateMachine(
   reason: string = 'Line rebalancing',
   mechanicName: string = 'Staff'
 ): Promise<void> {
-  const currentMachines = getLocal<Machine[]>(STORAGE_KEYS.MACHINES, []);
-  const machine = currentMachines.find((m) => m.id === machineId);
-  if (!machine) return;
+  let currentMachines = getLocal<Machine[]>(STORAGE_KEYS.MACHINES, []);
+  let machine = currentMachines.find((m) => m.id.toLowerCase() === machineId.toLowerCase());
+  if (!machine) {
+    const fetchRes = await apiFetch(`/api/machines?id=${encodeURIComponent(machineId)}`);
+    const fetchJson = await fetchRes.json().catch(() => null);
+    if (fetchRes.ok && fetchJson?.data) {
+      machine = normalizeMachineLocation(fetchJson.data as Machine, getActiveTenant());
+      currentMachines = [machine, ...currentMachines];
+    }
+  }
+  if (!machine) {
+    throw new Error(`Machine ${machineId} not found`);
+  }
 
+  const canonicalId = machine.id;
   const oldLine = machine.currentLine;
   const oldStation = machine.stationNo || 'Station 01';
   const newStation = stationNo || 'Station 01';
@@ -268,8 +279,33 @@ export async function relocateMachine(
     reason,
   };
 
+  const patchRes = await apiFetch('/api/machines', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: canonicalId,
+      updates: {
+        currentLine: targetLine,
+        area: targetLine,
+        department: targetLine.includes('Line') ? 'Sewing Floor' : (targetLine as any),
+        stationNo: newStation,
+        status: newStatus,
+        previousLine: oldLine,
+        previousStation: oldStation,
+        lastMovedAt: movedAt,
+        lastMovedReason: reason,
+        lastMovedBy: mechanicName,
+        relocationHistory: [moveRecord, ...(machine.relocationHistory || [])],
+      },
+    }),
+  });
+  if (!patchRes.ok) {
+    const payload = await patchRes.json().catch(() => null);
+    throw new Error(payload?.error || 'Failed to relocate machine');
+  }
+
   const updatedMachines = currentMachines.map((m) =>
-    m.id === machineId
+    m.id === canonicalId
       ? {
         ...m,
         currentLine: targetLine,
@@ -292,7 +328,7 @@ export async function relocateMachine(
   // Log relocation event in repairs history ledger
   const relocationRecord: RepairTicket = {
     id: `HIST-${Date.now().toString().slice(-4)}`,
-    machineId,
+    machineId: canonicalId,
     machineType: machine.typeName || machine.type,
     line: targetLine,
     reportedAt: movedAt,
@@ -314,34 +350,13 @@ export async function relocateMachine(
   notifyLocal('repairs', updatedRepairs);
 
   try {
-    await apiFetch('/api/machines', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: machineId,
-        updates: {
-          currentLine: targetLine,
-          area: targetLine,
-          department: targetLine.includes('Line') ? 'Sewing Floor' : (targetLine as any),
-          stationNo: newStation,
-          status: newStatus,
-          previousLine: oldLine,
-          previousStation: oldStation,
-          lastMovedAt: movedAt,
-          lastMovedReason: reason,
-          lastMovedBy: mechanicName,
-          relocationHistory: [moveRecord, ...(machine.relocationHistory || [])],
-        },
-      }),
-    });
-
     await apiFetch('/api/repairs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(relocationRecord),
     });
   } catch (e) {
-    console.error('MongoDB relocateMachine error:', e);
+    console.error('MongoDB relocateMachine history log error:', e);
   }
 }
 
@@ -1228,40 +1243,59 @@ export async function startPPMTask(
   mechanicName: string = 'Technician'
 ): Promise<void> {
   const currentSchedules = getLocal<PPMSchedule[]>(STORAGE_KEYS.PPM, []);
+  const existing = currentSchedules.find((s) => s.id === scheduleId);
   const now = new Date().toISOString();
+  const startedAt = existing?.startedAt || now;
+  const assignedTo = existing?.assignedTo || mechanicName;
+
+  const res = await apiFetch('/api/ppm', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: scheduleId,
+      updates: {
+        startedAt,
+        assignedTo,
+        status: 'IN_PROGRESS',
+      },
+    }),
+  });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    throw new Error(payload?.error || 'Failed to start PPM task');
+  }
 
   const updatedSchedules = currentSchedules.map((s) =>
     s.id === scheduleId
       ? {
         ...s,
-        startedAt: s.startedAt || now,
-        assignedTo: s.assignedTo || mechanicName,
+        startedAt,
+        assignedTo,
         status: 'IN_PROGRESS' as const,
       }
       : s
   );
   setLocal(STORAGE_KEYS.PPM, updatedSchedules);
   notifyLocal('ppm', updatedSchedules);
-
-  try {
-    await apiFetch('/api/ppm', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: scheduleId,
-        updates: {
-          startedAt: now,
-          assignedTo: mechanicName,
-          status: 'IN_PROGRESS',
-        },
-      }),
-    });
-  } catch (err) {
-    console.warn('MongoDB startPPMTask fallback:', err);
-  }
 }
 
 export async function stopPPMTask(scheduleId: string): Promise<void> {
+  const res = await apiFetch('/api/ppm', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: scheduleId,
+      updates: {
+        startedAt: null,
+        status: 'SCHEDULED',
+      },
+    }),
+  });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    throw new Error(payload?.error || 'Failed to pause PPM task');
+  }
+
   const currentSchedules = getLocal<PPMSchedule[]>(STORAGE_KEYS.PPM, []);
   const updatedSchedules = currentSchedules.map((s) =>
     s.id === scheduleId
@@ -1274,22 +1308,6 @@ export async function stopPPMTask(scheduleId: string): Promise<void> {
   );
   setLocal(STORAGE_KEYS.PPM, updatedSchedules);
   notifyLocal('ppm', updatedSchedules);
-
-  try {
-    await apiFetch('/api/ppm', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: scheduleId,
-        updates: {
-          startedAt: null,
-          status: 'SCHEDULED',
-        },
-      }),
-    });
-  } catch (err) {
-    console.warn('MongoDB stopPPMTask fallback:', err);
-  }
 }
 
 export async function completePPMTask(
@@ -1315,15 +1333,42 @@ export async function completePPMTask(
     calculatedDuration = Math.max(1, elapsedMins);
   }
   const finalDuration = calculatedDuration || 20;
+  const assignedTo = target.assignedTo || mechanicName;
+  const completedAt = today.toISOString();
+  const lastServiced = today.toISOString().slice(0, 10);
+  const nextDue = nextDueDate.toISOString().slice(0, 10);
+
+  const patchRes = await apiFetch('/api/ppm', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: scheduleId,
+      updates: {
+        lastServiced,
+        nextDue,
+        status: 'COMPLETED',
+        completedAt,
+        assignedTo,
+        actualDurationMinutes: finalDuration,
+        completionProofImage: proofImage,
+        technicianNotes: notes,
+      },
+    }),
+  });
+  if (!patchRes.ok) {
+    const payload = await patchRes.json().catch(() => null);
+    throw new Error(payload?.error || 'Failed to complete PPM task');
+  }
 
   const updatedSchedules = currentSchedules.map((s) =>
     s.id === scheduleId
       ? {
         ...s,
-        lastServiced: today.toISOString().slice(0, 10),
-        nextDue: nextDueDate.toISOString().slice(0, 10),
+        lastServiced,
+        nextDue,
         status: 'COMPLETED' as const,
-        completedAt: today.toISOString(),
+        completedAt,
+        assignedTo,
         completionProofImage: proofImage,
         actualDurationMinutes: finalDuration,
         technicianNotes: notes,
@@ -1338,14 +1383,14 @@ export async function completePPMTask(
     machineId: target.machineId,
     machineType: 'Sewing Machinery',
     line: 'Floor Maintenance',
-    reportedAt: target.startedAt || today.toISOString(),
+    reportedAt: target.startedAt || completedAt,
     reportedBy: target.assignedBy || 'System Routine PPM',
     faultCategory: 'Preventive Overhaul',
     faultDetails: target.task,
     urgency: 'WARNING',
     status: 'COMPLETED',
     attendedBy: mechanicName,
-    resolvedAt: today.toISOString(),
+    resolvedAt: completedAt,
     downtimeMinutes: finalDuration,
     actionTaken:
       notes ||
@@ -1359,49 +1404,33 @@ export async function completePPMTask(
   notifyLocal('repairs', updatedRepairs);
 
   try {
-    await apiFetch('/api/ppm', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: scheduleId,
-        updates: {
-          lastServiced: today.toISOString().slice(0, 10),
-          nextDue: nextDueDate.toISOString().slice(0, 10),
-          status: 'COMPLETED',
-          completedAt: today.toISOString(),
-          actualDurationMinutes: finalDuration,
-          completionProofImage: proofImage,
-        },
-      }),
-    });
-
     await apiFetch('/api/repairs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(ppmHistoryEntry),
     });
   } catch (e) {
-    console.error('MongoDB completePPMTask error:', e);
+    console.error('MongoDB completePPMTask repair history error:', e);
   }
 }
 
 export async function createPPMSchedule(schedule: PPMSchedule): Promise<void> {
+  const res = await apiFetch('/api/ppm', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(schedule),
+  });
+  if (!res.ok) {
+    const payload = await res.json().catch(() => null);
+    throw new Error(payload?.error || 'Failed to save PPM schedule');
+  }
+
   const currentSchedules = getLocal<PPMSchedule[]>(STORAGE_KEYS.PPM, []);
   const updatedSchedules = currentSchedules.some((item) => item.id === schedule.id)
     ? currentSchedules.map((item) => item.id === schedule.id ? schedule : item)
     : [schedule, ...currentSchedules];
   setLocal(STORAGE_KEYS.PPM, updatedSchedules);
   notifyLocal('ppm', updatedSchedules);
-
-  try {
-    await apiFetch('/api/ppm', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(schedule),
-    });
-  } catch (e) {
-    console.error('MongoDB createPPMSchedule error:', e);
-  }
 }
 
 export async function createBulkPPMSchedules(schedules: PPMSchedule[]): Promise<void> {

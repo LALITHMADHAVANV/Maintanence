@@ -2,7 +2,7 @@
 
 import { isTechnicalRole } from '@/lib/constants/roles';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CalendarCheck,
@@ -10,14 +10,19 @@ import {
   Camera,
   X,
   CheckCheck,
+  Play,
 } from 'lucide-react';
 import { Machine, PPMSchedule, PPMFrequency, RepairTicket, UserProfile } from '@/types/cmms';
 import {
+  apiFetch,
   subscribeMachines,
   subscribePPMSchedules,
   subscribeRepairs,
+  fetchMachinesOnce,
+  fetchPPMSchedulesOnce,
   createPPMSchedule,
   createBulkPPMSchedules,
+  startPPMTask,
   completePPMTask,
 } from '@/lib/services/cmmsService';
 import { useToast } from '@/context/ToastContext';
@@ -146,6 +151,7 @@ export default function PPMSchedulerPage() {
   const [bulkSelectedType, setBulkSelectedType] = useState('ALL');
   const [bulkSelectedZone, setBulkSelectedZone] = useState('ALL');
   const [bulkSelectedLine, setBulkSelectedLine] = useState('ALL');
+  const [bulkAssignedTechnician, setBulkAssignedTechnician] = useState('');
   const [isCustomSelectMode, setIsCustomSelectMode] = useState(false);
   const [customSelectedMachineIds, setCustomSelectedMachineIds] = useState<string[]>([]);
   const [bulkTargetMode, setBulkTargetMode] = useState<'FILTERED' | 'CUSTOM'>('FILTERED');
@@ -161,7 +167,7 @@ export default function PPMSchedulerPage() {
 
   // Fetch registered users to populate technician assignment dropdowns
   useEffect(() => {
-    fetch('/api/users')
+    apiFetch('/api/users')
       .then((r) => r.json())
       .then((data) => {
         if (data.users && Array.isArray(data.users)) {
@@ -183,10 +189,20 @@ export default function PPMSchedulerPage() {
     const unsubP = subscribePPMSchedules((data) => setPpmSchedules(data));
     const unsubR = subscribeRepairs((data) => setRepairs(data));
 
+    const refreshOnFocus = () => {
+      if (document.visibilityState !== 'visible') return;
+      void fetchMachinesOnce(true);
+      void fetchPPMSchedulesOnce(true);
+    };
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    window.addEventListener('focus', refreshOnFocus);
+
     return () => {
       unsubM();
       unsubP();
       unsubR();
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+      window.removeEventListener('focus', refreshOnFocus);
     };
   }, []);
 
@@ -206,23 +222,57 @@ export default function PPMSchedulerPage() {
     return () => window.clearInterval(timer);
   }, [isAutoScrollEnabled, isTableHovered]);
 
-  // Filter machines based on selected unit
+  const currentUserIds = useMemo(() => {
+    const uClean = (user?.name || '').trim().toLowerCase();
+    return {
+      ids: new Set(
+        [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]
+          .map((v) => v?.trim().toLowerCase())
+          .filter((v): v is string => Boolean(v))
+      ),
+      firstName: uClean.split(' ')[0] || '',
+    };
+  }, [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]);
+
+  const isAssignedToCurrentUser = useCallback((assignedTo?: string | null) => {
+    if (!assignedTo) return false;
+    const clean = assignedTo.trim().toLowerCase();
+    if (!clean) return false;
+    if (currentUserIds.ids.has(clean)) return true;
+    return currentUserIds.firstName.length > 2 && clean.includes(currentUserIds.firstName);
+  }, [currentUserIds]);
+
+  // Filter machines based on selected unit (plus machines with PPM assigned to the logged-in user)
   const scopedMachines = useMemo(() => {
     if (allUnits) return machines;
-    return machines.filter((m) => matchesUnit(m.unit, selectedUnit));
-  }, [machines, allUnits, selectedUnit]);
+    const assignedMachineIds = new Set(
+      ppmSchedules
+        .filter((p) => p.status !== 'COMPLETED' && isAssignedToCurrentUser(p.assignedTo))
+        .map((p) => p.machineId?.toLowerCase())
+        .filter(Boolean)
+    );
+    return machines.filter(
+      (m) => matchesUnit(m.unit, selectedUnit) || assignedMachineIds.has(m.id.toLowerCase())
+    );
+  }, [machines, allUnits, selectedUnit, ppmSchedules, isAssignedToCurrentUser]);
 
   // Filter PPM schedules based on selected unit
   const scopedPpm = useMemo(() => {
     if (allUnits) return ppmSchedules;
     const allowedMachineIds = new Set(scopedMachines.map((m) => m.id.toLowerCase()));
     return ppmSchedules.filter((p) => {
+      if (isAssignedToCurrentUser(p.assignedTo)) return true;
       const machine = machines.find(m => m.id.toLowerCase() === p.machineId?.toLowerCase());
       if (machine) return allowedMachineIds.has(machine.id.toLowerCase());
       if (p.unit && matchesUnit(p.unit, selectedUnit)) return true;
       return false;
     });
-  }, [ppmSchedules, scopedMachines, machines, allUnits, selectedUnit]);
+  }, [ppmSchedules, scopedMachines, machines, allUnits, selectedUnit, isAssignedToCurrentUser]);
+
+  const myAssignedPpms = useMemo(() => {
+    if (!user) return [];
+    return scopedPpm.filter((p) => p.status !== 'COMPLETED' && isAssignedToCurrentUser(p.assignedTo));
+  }, [scopedPpm, user, isAssignedToCurrentUser]);
   const samplePpmIsVisible = showSamplePpm ?? (scopedPpm.length === 0);
 
   // Group all available technicians by unit
@@ -552,12 +602,12 @@ export default function PPMSchedulerPage() {
       };
 
       await createPPMSchedule(newPpm);
-      showToast(`âš¡ PPM successfully scheduled for machine ${selectedMachineForSchedule.id}! Due: ${nextDueDate}`, 'success');
+      showToast(`PPM successfully scheduled for machine ${selectedMachineForSchedule.id}! Due: ${nextDueDate}`, 'success');
       setIsScheduleModalOpen(false);
       setSelectedMachineForSchedule(null);
     } catch (err) {
       console.error(err);
-      showToast('Failed to schedule PPM', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to schedule PPM', 'error');
     } finally {
       setIsSubmittingSchedule(false);
     }
@@ -583,7 +633,7 @@ export default function PPMSchedulerPage() {
         lastServiced: activePpm?.lastServiced || toDateKey(new Date()),
         nextDue: bulkNextDueDate,
         status: 'PENDING',
-        assignedTo: activePpm?.assignedTo,
+        assignedTo: bulkAssignedTechnician.trim() || activePpm?.assignedTo,
         assignedBy: user?.name || 'Head Mechanic Manager',
         completedAt: undefined,
         completionProofImage: undefined,
@@ -594,6 +644,7 @@ export default function PPMSchedulerPage() {
       await createBulkPPMSchedules(schedules);
       showToast(`PPM scheduled in bulk for ${schedules.length} machines`, 'success');
       setIsBulkScheduleModalOpen(false);
+      setBulkAssignedTechnician('');
       if (bulkTargetMode === 'CUSTOM') {
         setCustomSelectedMachineIds([]);
         setIsCustomSelectMode(false);
@@ -659,6 +710,66 @@ export default function PPMSchedulerPage() {
 
   return (
     <div className="min-h-screen min-w-0 bg-[#f8fafc] text-slate-800 p-3 sm:p-6 xl:p-8 space-y-6">
+      {myAssignedPpms.length > 0 && (
+        <section className="rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/80 via-white to-amber-50/30 p-4 shadow-2xs sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-black text-slate-900">My Assigned PPM Tasks ({myAssignedPpms.length})</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Scheduled preventive maintenance assigned to {user?.name || 'you'}.</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {myAssignedPpms.map((ppm) => {
+              const machine = machines.find((m) => m.id.toLowerCase() === ppm.machineId?.toLowerCase());
+              const isStarted = Boolean(ppm.startedAt) || ppm.status === 'IN_PROGRESS';
+              return (
+                <article key={ppm.id} className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-slate-900">{ppm.machineId}</span>
+                      <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase ${isStarted ? 'border-amber-300 bg-amber-100 text-amber-800' : 'border-indigo-200 bg-indigo-50 text-indigo-700'}`}>
+                        {isStarted ? 'In Progress' : ppm.frequency}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-800">{ppm.task}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {machine?.currentLine || machine?.area || ppm.unit || 'Floor'} · Due {ppm.nextDue}
+                      {ppm.assignedBy ? ` · By ${ppm.assignedBy}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-2">
+                    {!isStarted && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await startPPMTask(ppm.id, user?.name || 'Technician');
+                            showToast(`Started PPM on ${ppm.machineId}`, 'success');
+                          } catch (err) {
+                            showToast(err instanceof Error ? err.message : 'Failed to start PPM', 'error');
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-amber-600 cursor-pointer"
+                      >
+                        <Play className="h-3 w-3" />
+                        Start
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCompleteModal(ppm)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      Complete &amp; Sign Off
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {/* â”€â”€â”€ 2. KPI SUMMARY METRICS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5">
         <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
@@ -929,7 +1040,36 @@ export default function PPMSchedulerPage() {
               </div>
               <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-[10px] text-slate-500 sm:px-5">
                 <span>Done reflects a recorded PPM completion; Pending and Due follow scheduled dates.</span>
-                <button type="button" onClick={() => { const schedule = machineSchedules.find((item) => item.status !== 'COMPLETED') || machineSchedules[0] || null; handleOpenScheduleModal(selectedMachineForCalendar, schedule); setSelectedMachineForCalendar(null); }} className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700">Change PPM Schedule</button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const activeSchedule = machineSchedules.find((item) => item.status !== 'COMPLETED');
+                    return activeSchedule ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedMachineForCalendar(null);
+                          handleOpenCompleteModal(activeSchedule);
+                        }}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        Complete &amp; Sign Off
+                      </button>
+                    ) : null;
+                  })()}
+                  {canBulkSchedule && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const schedule = machineSchedules.find((item) => item.status !== 'COMPLETED') || machineSchedules[0] || null;
+                        handleOpenScheduleModal(selectedMachineForCalendar, schedule);
+                        setSelectedMachineForCalendar(null);
+                      }}
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 cursor-pointer"
+                    >
+                      Change PPM Schedule
+                    </button>
+                  )}
+                </div>
               </footer>
             </section>
           </div>
@@ -1045,6 +1185,33 @@ export default function PPMSchedulerPage() {
                   <label className="block font-bold uppercase tracking-wider text-slate-700">Next Due Date *</label>
                   <input type="date" value={bulkNextDueDate} onChange={(e) => setBulkNextDueDate(e.target.value)} required className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-semibold text-slate-800" />
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="block font-bold uppercase tracking-wider text-slate-700">
+                    Assign In-Charge Technician (Optional)
+                  </label>
+                  <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                    {techUsers.length} available
+                  </span>
+                </div>
+                <select
+                  value={bulkAssignedTechnician}
+                  onChange={(e) => setBulkAssignedTechnician(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-semibold text-slate-800 outline-none cursor-pointer"
+                >
+                  <option value="">-- Keep existing / Unassigned --</option>
+                  {Object.entries(groupedTechnicians).map(([unitGroup, techs]) => (
+                    <optgroup key={unitGroup} label={unitGroup}>
+                      {techs.map((t: Technician) => (
+                        <option key={t.uid || t.id || t.name} value={t.name}>
+                          {t.name} ({t.role || 'Mechanic'}) · {t.unit || unitGroup}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
               </div>
 
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">

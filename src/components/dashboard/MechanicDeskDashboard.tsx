@@ -81,6 +81,14 @@ export function MechanicDeskDashboard({
   const { showToast } = useToast();
 
   const userName = user?.name || 'Mechanic';
+  const companySlug = (user?.companySlug || 'sahana').toLowerCase();
+  const userIdentifiers = useMemo(
+    () =>
+      [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]
+        .map((v) => v?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v)),
+    [user?.name, user?.username, user?.employeeId, user?.uid, user?.email]
+  );
 
   // Mechanic duty info from logged in user profile
   const mechanicProfile = useMemo(() => {
@@ -94,49 +102,83 @@ export function MechanicDeskDashboard({
     );
   }, [user, userName]);
 
-  // My assigned tickets (or floor open jobs if generic technician)
+  // My assigned tickets (or unassigned queue items only for generic technician accounts)
   const myTickets = useMemo(() => {
     if (normalizeRole(user?.role) === 'SERVICE_MECHANIC') {
-      return repairs.filter(ticket => ticket.serviceMechanicId === user?.uid || ticket.attendedBy?.trim().toLowerCase() === userName.trim().toLowerCase());
+      return repairs.filter(
+        (ticket) =>
+          (ticket.serviceMechanicId && userIdentifiers.includes(ticket.serviceMechanicId.trim().toLowerCase())) ||
+          (ticket.attendedBy && userIdentifiers.includes(ticket.attendedBy.trim().toLowerCase()))
+      );
     }
     const userNameClean = (userName || '').trim().toLowerCase();
     const firstName = userNameClean.split(' ')[0] || '';
     const isGeneric =
       !userNameClean ||
-      userNameClean.includes('mechanic') ||
-      userNameClean.includes('staff') ||
+      userNameClean === 'mechanic' ||
+      userNameClean === 'staff' ||
       userNameClean === 'technician';
 
-    const matched = repairs.filter((r) => {
+    return repairs.filter((r) => {
+      if (r.serviceMechanicId && userIdentifiers.includes(r.serviceMechanicId.trim().toLowerCase())) {
+        return true;
+      }
       if (!r.attendedBy) return isGeneric;
       const attendedClean = r.attendedBy.trim().toLowerCase();
       return (
+        userIdentifiers.includes(attendedClean) ||
         attendedClean === userNameClean ||
         isGeneric ||
         (firstName.length > 2 && attendedClean.includes(firstName)) ||
         (attendedClean.split(' ')[0]?.length > 2 && userNameClean.includes(attendedClean.split(' ')[0]))
       );
     });
-
-    if (matched.length === 0) {
-      return repairs.filter((r) => r.status !== 'COMPLETED');
-    }
-
-    return matched;
-  }, [repairs, userName, user?.role, user?.uid]);
+  }, [repairs, userName, user?.role, userIdentifiers]);
 
   const myOpenTickets = useMemo(() => {
-    return myTickets.filter((r) => r.status !== 'COMPLETED');
+    return myTickets.filter((r) => r.status !== 'COMPLETED' && r.status !== 'REJECTED');
   }, [myTickets]);
 
   const myCompletedToday = useMemo(() => {
-    return myTickets.filter((r) => r.status === 'COMPLETED');
+    const istDay = (value?: string | null) => {
+      if (!value) return '';
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) return value.slice(0, 10);
+      return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(parsed);
+    };
+    const todayIst = istDay(new Date().toISOString());
+    return myTickets.filter(
+      (r) => r.status === 'COMPLETED' && istDay(r.resolvedAt || r.completedAt || r.reportedAt) === todayIst
+    );
   }, [myTickets]);
 
-  // My PPM tasks
-  const myPPMTasks = useMemo(() => {
-    return ppmSchedules.filter((p) => p.status !== 'COMPLETED');
-  }, [ppmSchedules]);
+  // My assigned PPM tasks (assigned by seniors/managers to this technician or unassigned floor tasks)
+  const myAssignedPPMs = useMemo(() => {
+    const uClean = (userName || '').trim().toLowerCase();
+    const uFirst = uClean.split(' ')[0] || '';
+    const identifiers = new Set(userIdentifiers);
+    return ppmSchedules.filter((p) => {
+      if (p.status === 'COMPLETED') return false;
+      if (p.assignedTo) {
+        const aClean = p.assignedTo.trim().toLowerCase();
+        if (identifiers.has(aClean)) return true;
+        return (
+          aClean === uClean ||
+          (uFirst.length > 2 && aClean.includes(uFirst)) ||
+          (aClean.split(' ')[0]?.length > 2 && uClean.includes(aClean.split(' ')[0]))
+        );
+      }
+      return true;
+    });
+  }, [ppmSchedules, userName, userIdentifiers]);
+
+  // My PPM tasks (mirrors myAssignedPPMs so the KPI card matches the assigned PPM list)
+  const myPPMTasks = myAssignedPPMs;
 
   // Current active job (first IN_PROGRESS ticket, or first open ticket)
   const activeJob = useMemo(() => {
@@ -409,23 +451,7 @@ export function MechanicDeskDashboard({
   const [ppmDurationMinutes, setPpmDurationMinutes] = useState(20);
   const [isSubmittingPPM, setIsSubmittingPPM] = useState(false);
 
-  // My assigned PPM tasks (assigned by seniors to this technician or floor trade)
-  const myAssignedPPMs = useMemo(() => {
-    const uClean = (userName || '').trim().toLowerCase();
-    const uFirst = uClean.split(' ')[0] || '';
-    return ppmSchedules.filter((p) => {
-      if (p.status === 'COMPLETED') return false;
-      if (p.assignedTo) {
-        const aClean = p.assignedTo.trim().toLowerCase();
-        return (
-          aClean === uClean ||
-          (uFirst.length > 2 && aClean.includes(uFirst)) ||
-          (aClean.split(' ')[0]?.length > 2 && uClean.includes(aClean.split(' ')[0]))
-        );
-      }
-      return true;
-    });
-  }, [ppmSchedules, userName]);
+  // PPM Inspection Modal Handlers (uses myAssignedPPMs defined above)
 
   const handleStartPPM = async (ppm: PPMSchedule) => {
     try {
@@ -634,15 +660,15 @@ export function MechanicDeskDashboard({
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
-            onClick={() => router.push('/dashboard/calendar')}
+            onClick={() => router.push(`/${companySlug}/dashboard/calendar`)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-xs cursor-pointer"
           >
             <CalendarCheck className="w-3.5 h-3.5" />
-            <span>My Calendar</span>
+            <span>Pending Tasks</span>
           </button>
 
           <button
-            onClick={() => router.push('/dashboard/inventory')}
+            onClick={() => router.push(`/${companySlug}/dashboard/inventory`)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
           >
             <Boxes className="w-3.5 h-3.5 text-amber-600" />
@@ -650,7 +676,7 @@ export function MechanicDeskDashboard({
           </button>
 
           <button
-            onClick={() => router.push('/dashboard/scanner')}
+            onClick={() => router.push(`/${companySlug}/dashboard/scanner`)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer"
           >
             <QrCode className="w-3.5 h-3.5 text-cyan-600" />
@@ -674,6 +700,7 @@ export function MechanicDeskDashboard({
           onClick={() =>
             openDrillDown('open_tickets', `My Active Tickets & Work Orders (${myOpenTickets.length})`, {
               assignedTo: userName,
+              assignedIds: userIdentifiers,
               filterDefault: 'my_tickets',
             })
           }
@@ -696,7 +723,8 @@ export function MechanicDeskDashboard({
           onClick={() =>
             openDrillDown('resolved', `My Resolved Work Orders Today (${myCompletedToday.length})`, {
               assignedTo: userName,
-              filterDefault: 'my_resolved',
+              assignedIds: userIdentifiers,
+              filterDefault: 'my_resolved_today',
             })
           }
           className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-emerald-400 transition cursor-pointer group"
@@ -716,6 +744,8 @@ export function MechanicDeskDashboard({
           onClick={() =>
             openDrillDown('on_schedule', `My Scheduled PPM Tasks (${myPPMTasks.length})`, {
               assignedTo: userName,
+              assignedIds: userIdentifiers,
+              filterDefault: 'mine',
             })
           }
           className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md hover:border-amber-400 transition cursor-pointer group"
@@ -788,7 +818,7 @@ export function MechanicDeskDashboard({
 
             <div className="flex items-center gap-2.5 flex-wrap">
               <button
-                onClick={() => router.push(`/scan/${activeJob.machineId}`)}
+                onClick={() => router.push(`/scan/${encodeURIComponent(activeJob.machineId)}?company=${encodeURIComponent(companySlug)}`)}
                 className="px-4 py-2.5 bg-white text-slate-700 font-semibold text-xs rounded-xl border border-slate-200 hover:bg-slate-50 transition cursor-pointer"
               >
                 Asset Details
@@ -888,7 +918,7 @@ export function MechanicDeskDashboard({
               const isStarted = !!p.startedAt || p.status === 'IN_PROGRESS';
               const mch = machines.find((m) => m.id === p.machineId);
               const elapsedMins = p.startedAt
-                ? Math.max(1, Math.round((Date.now() - new Date(p.startedAt).getTime()) / 60000))
+                ? Math.max(1, Math.round((liveTimestamp - new Date(p.startedAt).getTime()) / 60000))
                 : null;
 
               return (
@@ -990,8 +1020,8 @@ export function MechanicDeskDashboard({
 
       {/* ─── 4. DELIVERY SCHEDULE & MILESTONES + MY TASKS ──────────────── */}
       <MaintenanceMilestonesAndTasks
-        repairs={repairs}
-        ppmSchedules={ppmSchedules}
+        repairs={myTickets}
+        ppmSchedules={myAssignedPPMs}
         machines={machines}
         userName={userName}
         role={user?.role || 'MECHANIC'}
@@ -1003,7 +1033,7 @@ export function MechanicDeskDashboard({
         onStartPPM={(ppm) => handleStartPPM(ppm)}
         onStopPPM={(ppm) => handleStopPPM(ppm)}
         onInspectPPM={(ppm) => handleOpenInspectPPM(ppm)}
-        onOpenCalendarDate={(dStr) => router.push(`/dashboard/calendar?date=${dStr}`)}
+        onOpenFullCalendar={() => router.push(`/${companySlug}/dashboard/calendar`)}
       />
 
       {/* ─── MODAL: SPARE PARTS SELECTION BEFORE STARTING WORK ─────── */}

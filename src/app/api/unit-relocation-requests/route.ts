@@ -2,6 +2,8 @@ import { after, NextResponse } from 'next/server';
 import type { ClientSession, Document } from 'mongodb';
 import { getDatabase, getMongoClient, TenantError } from '@/lib/mongodb';
 import { normalizeRole } from '@/lib/constants/roles';
+import { normalizeUnit } from '@/lib/constants/units';
+import { normalizeMachineLocation } from '@/lib/machineZone';
 import { notifyUnitRelocationPush } from '@/lib/services/pushNotificationService';
 import type { Machine, UnitRelocationRequest } from '@/types/cmms';
 
@@ -75,10 +77,10 @@ export async function PATCH(request: Request) {
         throw new TenantError('The asset is unavailable or decommissioned; the request was not approved.', 409);
       }
       const currentUnit = machine.unit || 'UNIT - 1';
-      if (currentUnit !== existing.currentUnit
-        || machine.currentLine !== existing.currentLine
-        || (machine.stationNo || '') !== existing.currentStationNo
-        || machine.lastMovedAt !== existing.machineLastMovedAt) {
+      if (normalizeUnit(currentUnit) !== normalizeUnit(existing.currentUnit)
+        || (machine.currentLine || '') !== (existing.currentLine || '')
+        || (machine.stationNo || '') !== (existing.currentStationNo || '')
+        || (machine.lastMovedAt ?? null) !== (existing.machineLastMovedAt ?? null)) {
         throw new TenantError('The asset unit or location changed after this request. Refresh and submit a new request.', 409);
       }
 
@@ -102,6 +104,16 @@ export async function PATCH(request: Request) {
         movedBy: actor.name,
         reason: existing.reason || 'Approved unit relocation',
       };
+      const targetNormUnit = normalizeUnit(existing.targetUnit);
+      const resetPeacockZone = db.tenant === 'sahana' && targetNormUnit === 'unit1' && machine.zone === 'PEACOCK';
+      const normalizedLocation = normalizeMachineLocation(
+        {
+          ...machine,
+          unit: existing.targetUnit,
+          ...(resetPeacockZone ? { zone: 'NETHAJI', area: 'NETHAJI', location: 'NETHAJI' } : {}),
+        },
+        db.tenant,
+      );
       const moved = await machines.updateOne(
         {
           _id: machine._id,
@@ -114,7 +126,11 @@ export async function PATCH(request: Request) {
         {
           $set: {
             unit: existing.targetUnit,
+            plant: existing.targetUnit,
             previousUnit: currentUnit,
+            ...(normalizedLocation.zone !== undefined ? { zone: normalizedLocation.zone } : {}),
+            ...(normalizedLocation.area !== undefined ? { area: normalizedLocation.area } : {}),
+            ...(normalizedLocation.location !== undefined ? { location: normalizedLocation.location } : {}),
             lastMovedAt: now,
             lastMovedBy: actor.name,
             lastMovedReason: movement.reason,
@@ -125,6 +141,18 @@ export async function PATCH(request: Request) {
         { session },
       );
       if (!moved.matchedCount) throw new TenantError('The asset location changed. The request was not approved.', 409);
+
+      // Keep active PPM schedules and open repair tickets synced with the machine's new unit.
+      await db.rawCollection('ppm_schedules').updateMany(
+        { machineId: machine.id, status: { $ne: 'COMPLETED' } },
+        { $set: { unit: existing.targetUnit } },
+        { session },
+      );
+      await db.rawCollection('repair_tickets').updateMany(
+        { machineId: machine.id, status: { $ne: 'COMPLETED' } },
+        { $set: { unit: existing.targetUnit } },
+        { session },
+      );
     });
 
     const finalStatus = decision === 'approve' ? 'APPROVED' : 'REJECTED';

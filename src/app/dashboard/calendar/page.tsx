@@ -62,11 +62,19 @@ export default function TeamOverviewPage() {
     const machineId = ticket.machineId?.toLowerCase();
     return matchesUnit((machineId ? machineUnits.get(machineId) : undefined) || ticket.unit, selectedUnit);
   }), [repairs, allUnits, selectedUnit, machineUnits]);
-  const scopedPpm = useMemo(() => ppmSchedules.filter(schedule => {
-    if (allUnits) return true;
-    const machineId = schedule.machineId?.toLowerCase();
-    return matchesUnit((machineId ? machineUnits.get(machineId) : undefined) || schedule.unit, selectedUnit);
-  }), [ppmSchedules, allUnits, selectedUnit, machineUnits]);
+  const scopedPpm = useMemo(() => {
+    const userIds = new Set(
+      [user?.uid, user?.employeeId, user?.username, user?.email, user?.name]
+        .map((v) => v?.trim().toLowerCase())
+        .filter((v): v is string => Boolean(v))
+    );
+    return ppmSchedules.filter(schedule => {
+      if (allUnits) return true;
+      if (schedule.assignedTo && userIds.has(schedule.assignedTo.trim().toLowerCase())) return true;
+      const machineId = schedule.machineId?.toLowerCase();
+      return matchesUnit((machineId ? machineUnits.get(machineId) : undefined) || schedule.unit, selectedUnit);
+    });
+  }, [ppmSchedules, allUnits, selectedUnit, machineUnits, user?.uid, user?.employeeId, user?.username, user?.email, user?.name]);
   const stats = useMemo(() => {
     const month = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
     const monthRepairs = scopedRepairs.filter(ticket => ticket.reportedAt?.startsWith(month) || ticket.resolvedAt?.startsWith(month));

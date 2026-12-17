@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getDatabase, TenantError } from '@/lib/mongodb';
-import { PPMSchedule } from '@/types/cmms';
-import { canManageOperations } from '@/lib/constants/roles';
+import { Machine, PPMSchedule } from '@/types/cmms';
+import { canManageOperations, isTechnicalRole } from '@/lib/constants/roles';
+import { hasAllUnitsAccess } from '@/lib/constants/units';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -48,18 +49,44 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Each PPM schedule requires an ID, machine ID, task, and due date' }, { status: 400 });
     }
 
-    const prepared = items.map((item) => ({
-      ...item,
-      company: db.companyName,
-      companySlug: db.tenant,
-    }));
+    const machineIds = [...new Set(items.map((item) => item.machineId).filter(Boolean))];
+    const machines = await db
+      .collection<Machine>('machines')
+      .find({ id: { $in: machineIds } }, { projection: { id: 1, unit: 1 } })
+      .toArray();
+    const machineUnitById = new Map(
+      machines.map((machine) => [machine.id.toLowerCase(), machine.unit])
+    );
+
+    const prepared = items.map((item) => {
+      const assignedTo = typeof item.assignedTo === 'string' ? item.assignedTo.trim() : '';
+      const machineUnit = machineUnitById.get(item.machineId.toLowerCase());
+      const resolvedUnit = !item.unit || hasAllUnitsAccess(item.unit)
+        ? machineUnit || item.unit
+        : item.unit;
+      const doc: Record<string, unknown> = {
+        ...item,
+        unit: resolvedUnit,
+        company: db.companyName,
+        companySlug: db.tenant,
+      };
+      if (assignedTo) {
+        doc.assignedTo = assignedTo;
+      } else {
+        delete doc.assignedTo;
+      }
+      return { doc, shouldUnsetAssignedTo: !assignedTo };
+    });
 
     if (prepared.length > 1) {
       await db.collection('ppm_schedules').bulkWrite(
-        prepared.map((item) => ({
+        prepared.map(({ doc, shouldUnsetAssignedTo }) => ({
           updateOne: {
-            filter: { id: item.id },
-            update: { $set: item },
+            filter: { id: doc.id as string },
+            update: {
+              $set: doc,
+              ...(shouldUnsetAssignedTo ? { $unset: { assignedTo: '' } } : {}),
+            },
             upsert: true,
           },
         }))
@@ -71,10 +98,13 @@ export async function POST(req: Request) {
       });
     }
 
-    const item = prepared[0];
+    const { doc: item, shouldUnsetAssignedTo } = prepared[0];
     await db.collection('ppm_schedules').updateOne(
-      { id: item.id },
-      { $set: item },
+      { id: item.id as string },
+      {
+        $set: item,
+        ...(shouldUnsetAssignedTo ? { $unset: { assignedTo: '' } } : {}),
+      },
       { upsert: true }
     );
 
@@ -96,9 +126,14 @@ export async function PATCH(req: Request) {
     }
 
     const db = await getDatabase(req);
+    if (!isTechnicalRole(db.sessionUser?.role) && !canManageOperations(db.sessionUser?.role)) {
+      throw new TenantError('Technician or operations manager access required.', 403);
+    }
+    const safeUpdates = { ...updates };
+    delete safeUpdates._id;
     await db.collection('ppm_schedules').updateOne(
       { id },
-      { $set: { ...updates, company: db.companyName, companySlug: db.tenant } },
+      { $set: { ...safeUpdates, company: db.companyName, companySlug: db.tenant } },
       { upsert: true }
     );
 
