@@ -4,6 +4,7 @@ import { isTechnicalRole } from '@/lib/constants/roles';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import {
   CalendarCheck,
   Search,
@@ -31,6 +32,7 @@ import { useNav } from '@/context/NavContext';
 import { matchesUnit, hasAllUnitsAccess, getFactoryUnitsFromSettings, normalizeUnit, isUserAdmin } from '@/lib/constants/units';
 import { canManageOperations } from '@/lib/constants/roles';
 import { MONTHLY_PPM_ACTIVITIES } from '@/lib/ppmChecklist';
+import { canonicalCompanySlug } from '@/lib/companyIdentity';
 
 type Technician = UserProfile & { id?: string };
 
@@ -88,8 +90,10 @@ function toDateKey(d: Date): string {
 }
 
 export default function PPMSchedulerPage() {
+  const router = useRouter();
   const { showToast } = useToast();
   const { user } = useAuth();
+  const companySlug = canonicalCompanySlug(user?.companySlug) || 'sahana';
 
   const [machines, setMachines] = useState<Machine[]>([]);
   const [ppmSchedules, setPpmSchedules] = useState<PPMSchedule[]>([]);
@@ -744,7 +748,9 @@ export default function PPMSchedulerPage() {
                         onClick={async () => {
                           try {
                             await startPPMTask(ppm.id, user?.name || 'Technician');
-                            showToast(`Started PPM on ${ppm.machineId}`, 'success');
+                            router.push(
+                              `/${companySlug}/scan/${encodeURIComponent(ppm.machineId)}?tab=ppm&ppmId=${encodeURIComponent(ppm.id)}`
+                            );
                           } catch (err) {
                             showToast(err instanceof Error ? err.message : 'Failed to start PPM', 'error');
                           }

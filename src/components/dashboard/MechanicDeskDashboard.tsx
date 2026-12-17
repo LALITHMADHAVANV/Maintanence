@@ -456,10 +456,9 @@ export function MechanicDeskDashboard({
   const handleStartPPM = async (ppm: PPMSchedule) => {
     try {
       await startPPMTask(ppm.id, userName);
-      showToast(`⚡ PPM Inspection on ${ppm.machineId} started! Live timer running for MTTR calculation.`, 'success');
-      setTimeout(() => {
-        onRefresh();
-      }, 500);
+      router.push(
+        `/${companySlug}/scan/${encodeURIComponent(ppm.machineId)}?tab=ppm&ppmId=${encodeURIComponent(ppm.id)}`
+      );
     } catch {
       showToast('Failed to start PPM task', 'error');
     }
