@@ -47,8 +47,7 @@ export default function BulkLineChangePage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>([]);
   const [targetLine, setTargetLine] = useState('');
-  const [stationNo, setStationNo] = useState('');
-  const [remarkOption, setRemarkOption] = useState<string>('Layout Change');
+  const [remarkOption, setRemarkOption] = useState<string>('');
   const [styleNo, setStyleNo] = useState('');
   const [ocnNo, setOcnNo] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -208,7 +207,6 @@ export default function BulkLineChangePage() {
           machine.type,
           machine.typeName,
           machine.currentLine,
-          machine.stationNo,
         ]
           .filter(Boolean)
           .join(' ')
@@ -273,18 +271,18 @@ export default function BulkLineChangePage() {
 
     setIsSubmitting(true);
     try {
+      const isLayoutChange = finalRemarks === 'Layout Change';
       const result = await bulkLineChangeMachines({
         machineIds: activeSelectedIds,
         targetLine: resolvedTargetLine,
         targetZone: targetZoneForSelection,
-        stationNo: stationNo.trim() || undefined,
         remarks: finalRemarks,
-        styleNo: styleNo.trim() || undefined,
-        ocnNo: ocnNo.trim() || undefined,
+        styleNo: isLayoutChange ? styleNo.trim() || undefined : undefined,
+        ocnNo: isLayoutChange ? ocnNo.trim() || undefined : undefined,
       });
       showToast(result.message, 'success');
       setSelectedMachineIds([]);
-      setStationNo('');
+      setRemarkOption('');
       setStyleNo('');
       setOcnNo('');
     } catch (err) {
@@ -496,14 +494,13 @@ export default function BulkLineChangePage() {
                 <th className="px-3 py-3">Machine Type</th>
                 <th className="px-3 py-3">Zone</th>
                 <th className="px-3 py-3">Current Line</th>
-                <th className="px-3 py-3">Station</th>
                 <th className="px-3 py-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredMachines.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-12 text-center text-slate-400">
                     No machines in {activeUnit} match the selected Zone, Line, or Machine Type filters.
                   </td>
                 </tr>
@@ -537,7 +534,6 @@ export default function BulkLineChangePage() {
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">{machine.zone || '—'}</td>
                       <td className="px-3 py-2.5 font-semibold text-indigo-700">{machine.currentLine || '—'}</td>
-                      <td className="px-3 py-2.5 text-slate-600">{machine.stationNo || 'Station 01'}</td>
                       <td className="px-3 py-2.5">
                         <span
                           className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
@@ -579,7 +575,7 @@ export default function BulkLineChangePage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-end">
           {/* Destination Line Dropdown for this Separate Unit */}
           <label className="space-y-1 text-xs">
             <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
@@ -612,22 +608,7 @@ export default function BulkLineChangePage() {
             </select>
           </label>
 
-          {/* Optional Station */}
-          <label className="space-y-1 text-xs">
-            <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
-              Station (Optional)
-            </span>
-            <input
-              type="text"
-              value={stationNo}
-              onChange={(e) => setStationNo(e.target.value)}
-              maxLength={80}
-              placeholder="Keep existing station"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </label>
-
-          {/* Remarks Dropdown (with Layout option) */}
+          {/* Remarks Dropdown (defaults empty; Layout Change shows Style No. & OCN No.) */}
           <label className="space-y-1 text-xs">
             <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
               Remarks *
@@ -635,10 +616,18 @@ export default function BulkLineChangePage() {
             <select
               aria-label="Remarks"
               value={remarkOption}
-              onChange={(e) => setRemarkOption(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setRemarkOption(next);
+                if (next !== 'Layout Change') {
+                  setStyleNo('');
+                  setOcnNo('');
+                }
+              }}
               required
               className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500"
             >
+              <option value="">-- Select Remark --</option>
               {REMARK_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
                   {opt}
@@ -649,7 +638,7 @@ export default function BulkLineChangePage() {
 
           <button
             type="submit"
-            disabled={isSubmitting || activeSelectedIds.length === 0 || !resolvedTargetLine}
+            disabled={isSubmitting || activeSelectedIds.length === 0 || !resolvedTargetLine || !remarkOption}
             className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             <ArrowRightLeft className="h-4 w-4" />
@@ -661,7 +650,7 @@ export default function BulkLineChangePage() {
           </button>
         </div>
 
-        {remarkOption && (
+        {remarkOption === 'Layout Change' && (
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:grid-cols-2">
             <label className="space-y-1 text-xs">
               <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">

@@ -139,7 +139,7 @@ export interface Machine {
   status: MachineStatus;
   zone?: string; // Client Zone: "Zone 1", "Zone 2", ... "Zone 8"
   currentLine: FloorLine;
-  stationNo: string; // e.g. "Station 04", "Cutting Bay", "Inspection Bay"
+  stationNo?: string;
   unit?: string; // Plant Unit, e.g. "Unit 01", "Unit 02", "Unit 03"
   area?: string; // Located Area, e.g. "Sewing Floor", "Cutting Section", "Finishing Bay"
   operator?: string;
@@ -154,9 +154,9 @@ export interface Machine {
   lastMovedBy?: string;
   relocationHistory?: {
     fromLine: FloorLine;
-    fromStation: string;
+    fromStation?: string;
     toLine: FloorLine;
-    toStation: string;
+    toStation?: string;
     fromUnit?: string;
     toUnit?: string;
     movedAt: string;
@@ -174,7 +174,7 @@ export interface UnitRelocationRequest {
   currentUnit: string;
   targetUnit: string;
   currentLine: FloorLine;
-  currentStationNo: string;
+  currentStationNo?: string;
   machineLastMovedAt?: string;
   reason: string;
   requestedAt: string;

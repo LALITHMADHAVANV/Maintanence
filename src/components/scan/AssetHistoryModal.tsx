@@ -443,7 +443,7 @@ export function AssetHistoryModal({
           {activeTab === 'RELOCATIONS' && (
             <div className="space-y-4 animate-in fade-in duration-100">
               <div className="text-xs text-slate-500 pb-1">
-                Complete historical record of unit transfers, line balancing transfers, and station changes:
+                Complete historical record of unit transfers and line balancing transfers:
               </div>
 
               {relocations.length === 0 && !machine.previousLine && !machine.previousUnit ? (
@@ -485,7 +485,7 @@ export function AssetHistoryModal({
                         ) : (
                           <>
                             <span className="font-semibold text-slate-600">
-                              {machine.previousLine} ({machine.previousStation || 'Station'})
+                              {machine.previousLine}
                             </span>
                             <span className="text-indigo-600 font-bold">➜</span>
                             <span className="font-bold text-emerald-700">{formatAssetLocation(machine)}</span>
@@ -516,9 +516,9 @@ export function AssetHistoryModal({
                         </span>
                       </div>
                       <div className="text-slate-800 font-medium flex items-center gap-2">
-                        <span>{rel.fromUnit ? `${rel.fromUnit} · ${rel.fromLine}` : `${rel.fromLine} (${rel.fromStation})`}</span>
+                        <span>{rel.fromUnit ? `${rel.fromUnit} · ${rel.fromLine}` : rel.fromLine}</span>
                         <span className="text-indigo-600 font-bold">➜</span>
-                        <span className="font-bold text-emerald-700">{rel.toUnit ? `${rel.toUnit} · ${rel.toLine}` : `${rel.toLine} (${rel.toStation})`}</span>
+                        <span className="font-bold text-emerald-700">{rel.toUnit ? `${rel.toUnit} · ${rel.toLine}` : rel.toLine}</span>
                       </div>
                       {rel.reason && (
                         <p className="text-[11px] text-slate-600">

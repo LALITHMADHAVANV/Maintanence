@@ -3,9 +3,9 @@ import type { Machine, PartRequisition, SparePart } from '@/types/cmms';
 export const importDefinitions = {
   assets: {
     label: 'Assets', collection: 'machines', key: 'id',
-    columns: ['id', 'name', 'brand', 'model', 'category', 'type', 'unit', 'zone', 'currentLine', 'stationNo', 'purchaseDate', 'cost', 'status'],
+    columns: ['id', 'name', 'brand', 'model', 'category', 'type', 'unit', 'zone', 'currentLine', 'purchaseDate', 'cost', 'status'],
     required: ['id', 'brand', 'model', 'type', 'unit'],
-    example: ['ASSET-001', 'Sewing machine', 'Juki', 'DDL-8700', 'MACHINE', 'SNLS', 'UNIT - 1', 'NETHAJI', 'Line 01', 'Station 01', '2026-01-01', '25000', 'ACTIVE'],
+    example: ['ASSET-001', 'Sewing machine', 'Juki', 'DDL-8700', 'MACHINE', 'SNLS', 'UNIT - 1', 'NETHAJI', 'Line 01', '2026-01-01', '25000', 'ACTIVE'],
   },
   parts: {
     label: 'Stock', collection: 'spare_parts', key: 'partId',
@@ -140,7 +140,7 @@ export function buildImportRecords(kind: ImportKind, rows: Record<string, string
         records.push({ id, name: row.name || `${row.brand} ${row.model}`, brand: row.brand, model: row.model,
           category: category as Machine['category'], type: row.type, typeName: row.type,
           unit: unitValue(row.unit), zone: row.zone || '', area: row.zone || '', currentLine: row.currentLine || 'Buffer Workshop',
-          stationNo: row.stationNo || '', purchaseDate: row.purchaseDate || '', cost: numberValue(row, 'cost'),
+          purchaseDate: row.purchaseDate || '', cost: numberValue(row, 'cost'),
           status: status as Machine['status'], totalDowntimeMinutes: 0 });
       } else if (kind === 'parts') {
         if (row.purchaseDate) {

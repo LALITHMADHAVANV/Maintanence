@@ -131,7 +131,6 @@ function AssetLogContent() {
   const [targetMachineForReassign, setTargetMachineForReassign] = useState<Machine | null>(null);
   const [reassignZone, setReassignZone] = useState<ClientZone>(getZonesForUnit(user?.unit, user?.companySlug)[0]?.id || 'NETHAJI');
   const [reassignLine, setReassignLine] = useState<ClientLine>('Line 01');
-  const [reassignStation, setReassignStation] = useState<string>('Station 01');
 
   // Edit Asset Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
@@ -380,7 +379,7 @@ function AssetLogContent() {
       targetMachineForReassign.id,
       reassignZone,
       reassignLine,
-      reassignStation,
+      '',
       changedByName
     );
 
@@ -423,9 +422,8 @@ function AssetLogContent() {
         const matchName = (m.name || '').toLowerCase().includes(q);
         const matchBrand = (m.brand || '').toLowerCase().includes(q);
         const matchModel = (m.model || '').toLowerCase().includes(q);
-        const matchStation = (m.stationNo || '').toLowerCase().includes(q);
         const matchOperator = (m.operator || '').toLowerCase().includes(q);
-        if (!matchId && !matchName && !matchBrand && !matchModel && !matchStation && !matchOperator) {
+        if (!matchId && !matchName && !matchBrand && !matchModel && !matchOperator) {
           return false;
         }
       }
@@ -438,14 +436,14 @@ function AssetLogContent() {
     <div className="space-y-6 pb-16 animate-fade-in">
       {!isAdmin && (
       <>
-      {/* ─── 2. INSTANT MACHINE DISPATCH STATION (REPLACED TOGGLE WITH DUAL DISPATCH & ACTION SELECTOR) ─── */}
+      {/* ─── 2. INSTANT MACHINE DISPATCH ─── */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-5 text-white shadow-xl shadow-indigo-950/25 border border-indigo-500/20">
         <div className="relative z-10 space-y-3.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400/50" />
               <h2 className="text-sm sm:text-base font-extrabold tracking-tight">
-                Instant Machine Dispatch Station
+                Instant Machine Dispatch
               </h2>
               <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/20">
                 Direct Dispatch
@@ -870,9 +868,6 @@ function AssetLogContent() {
                               {line}
                             </span>
                           </div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">
-                            {machine.stationNo || 'Station Unassigned'}
-                          </div>
                         </td>
 
                         {/* Brand & Type */}
@@ -967,7 +962,6 @@ function AssetLogContent() {
                                 setTargetMachineForReassign(machine);
                                 setReassignZone(zone);
                                 setReassignLine(line);
-                                setReassignStation(machine.stationNo || 'Station 01');
                                 setIsReassignModalOpen(true);
                               }}
                               className="px-2.5 py-1 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg text-xs font-semibold transition cursor-pointer"
@@ -1067,19 +1061,6 @@ function AssetLogContent() {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Station / Bay Number
-                </label>
-                <input
-                  type="text"
-                  value={reassignStation}
-                  onChange={(e) => setReassignStation(e.target.value)}
-                  placeholder="e.g. Station 04"
-                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl font-medium text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-                />
               </div>
 
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">

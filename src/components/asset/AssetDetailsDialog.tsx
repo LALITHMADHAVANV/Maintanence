@@ -32,7 +32,7 @@ export function AssetDetailsDialog({ asset, onClose }: { asset: Machine | null; 
   const invoiceNumber = typeof record.invoiceNumber === 'string' ? record.invoiceNumber : typeof record.purchaseInvoiceNumber === 'string' ? record.purchaseInvoiceNumber : '';
   const isInvoiceImage = Boolean(invoice && (/^data:image\//i.test(invoice.src) || /^image\//i.test(invoice.mimeType || '') || /\.(png|jpe?g|webp|gif)(?:[?#]|$)/i.test(invoice.src)));
   const isInvoicePdf = Boolean(invoice && (/^data:application\/pdf/i.test(invoice.src) || /application\/pdf/i.test(invoice.mimeType || '') || /\.pdf(?:[?#]|$)/i.test(invoice.src)));
-  const location = [asset.unit, asset.zone || asset.area, asset.currentLine, asset.stationNo].filter(Boolean).join(' · ');
+  const location = [asset.unit, asset.zone || asset.area, asset.currentLine].filter(Boolean).join(' · ');
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>

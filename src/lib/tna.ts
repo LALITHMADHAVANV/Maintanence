@@ -31,7 +31,7 @@ export function tnaRows(repairs: RepairTicket[], schedules: PPMSchedule[], machi
   const machineDetails = (id?: string | null, unit?: string, line?: string) => {
     const machine = machineMap.get(machineKey(id));
     return { machineId: typeof id === 'string' && id.trim() ? id : 'Not recorded', machineName: machine?.name || machine?.typeName || '', unit: machine?.unit || unit,
-      location: [machine?.unit || unit, machine?.zone || machine?.area, machine?.currentLine || line, machine?.stationNo].filter(Boolean).join(' / ') };
+      location: [machine?.unit || unit, machine?.zone || machine?.area, machine?.currentLine || line].filter(Boolean).join(' / ') };
   };
   return [
     ...repairs.map((ticket): TnaRow => ({

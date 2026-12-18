@@ -164,7 +164,6 @@ function OpenCallBookingContent() {
   const [ppmPerformedBy, setPpmPerformedBy] = useState('');
   const [ppmNotes, setPpmNotes] = useState('');
   const [targetLine, setTargetLine] = useState<FloorLine>('Line 01');
-  const [targetStation, setTargetStation] = useState('');
   const [relocateReason, setRelocateReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastTicketId, setLastTicketId] = useState('');
@@ -184,8 +183,7 @@ function OpenCallBookingContent() {
           m.name?.toLowerCase().includes(q) ||
           m.model?.toLowerCase().includes(q) ||
           m.brand?.toLowerCase().includes(q) ||
-          m.currentLine?.toLowerCase().includes(q) ||
-          m.stationNo?.toLowerCase().includes(q)
+          m.currentLine?.toLowerCase().includes(q)
       )
       .slice(0, 15);
   }, [machines, searchQuery]);
@@ -218,7 +216,6 @@ function OpenCallBookingContent() {
     setShowResults(false);
     setLastTicketId('');
     setTargetLine(m.currentLine || 'Line 01');
-    setTargetStation(m.stationNo || '');
   }, []);
 
   const clearSelection = useCallback(() => {
@@ -286,7 +283,6 @@ function OpenCallBookingContent() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             targetLine,
-            station: targetStation,
             reason: relocateReason,
             movedBy: user?.name || 'Open Call Desk',
           }),
@@ -294,7 +290,7 @@ function OpenCallBookingContent() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Failed to relocate unit.');
         showToast(`Machine ${selectedMachine.id} relocated to ${targetLine}!`, 'success');
-        setMachines((prev) => prev.map((m) => (m.id === selectedMachine.id ? { ...m, currentLine: targetLine, stationNo: targetStation || m.stationNo } : m)));
+        setMachines((prev) => prev.map((m) => (m.id === selectedMachine.id ? { ...m, currentLine: targetLine } : m)));
         setRelocateReason('');
         setSelectedMachine(null);
         setSearchQuery('');

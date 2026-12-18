@@ -321,7 +321,7 @@ export async function addExtraMachineToZone(params: {
     zone: params.zone,
     currentLine: params.line as FloorLine,
     area: `${params.zone} • ${params.line}`,
-    stationNo: params.stationNo || `Station Extra`,
+    ...(params.stationNo ? { stationNo: params.stationNo } : {}),
     unit: params.unit || 'Unit 1',
     category: 'MACHINE',
     motorType: 'SERVO',
@@ -399,7 +399,7 @@ export async function assignMachineZoneLine(
 
   const prevZone = getMachineZone(machine);
   const prevLine = getMachineLine(machine);
-  const targetStation = stationNo || machine.stationNo || 'Station 01';
+  const targetStation = stationNo?.trim() || '';
 
   const updatedMachines = currentMachines.map((m) =>
     m.id === machineId
@@ -408,7 +408,7 @@ export async function assignMachineZoneLine(
           zone: newZone,
           currentLine: newLine as FloorLine,
           area: `${newZone} • ${newLine}`,
-          stationNo: targetStation,
+          ...(targetStation ? { stationNo: targetStation } : {}),
           lastMovedAt: new Date().toISOString(),
           lastMovedBy: changedBy,
         }
@@ -427,7 +427,7 @@ export async function assignMachineZoneLine(
           zone: newZone,
           currentLine: newLine,
           area: `${newZone} • ${newLine}`,
-          stationNo: targetStation,
+          ...(targetStation ? { stationNo: targetStation } : {}),
           lastMovedAt: new Date().toISOString(),
           lastMovedBy: changedBy,
         },
@@ -446,13 +446,13 @@ export async function assignMachineZoneLine(
     brand: machine.brand,
     zone: newZone,
     line: newLine,
-    stationNo: targetStation,
+    ...(targetStation ? { stationNo: targetStation } : {}),
     previousStatus: machine.status,
     newStatus: machine.status,
     action: 'ZONE_LINE_CHANGE',
     changedBy,
     changedAt: new Date().toISOString(),
-    notes: `Reassigned from ${prevZone} / ${prevLine} to ${newZone} / ${newLine} (${targetStation})`,
+    notes: `Reassigned from ${prevZone} / ${prevLine} to ${newZone} / ${newLine}`,
   };
 
   await createAssetLog(logEntry);

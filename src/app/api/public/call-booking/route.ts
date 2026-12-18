@@ -22,7 +22,6 @@ const machineProjection = {
   area: 1,
   zone: 1,
   currentLine: 1,
-  stationNo: 1,
 } as const;
 
 export async function GET(request: Request) {

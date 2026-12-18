@@ -46,7 +46,6 @@ export interface PersonnelHistoryRow {
   machineId: string;
   machineName: string;
   line: string;
-  stationNo: string;
   workType: 'BREAKDOWN' | 'PPM' | 'INSPECTION' | 'RELOCATION';
   urgency: 'CRITICAL' | 'WARNING' | 'NORMAL';
   faultCategory: string;
@@ -168,7 +167,6 @@ export function PersonnelWorkHistoryTable() {
           machineId: t.machineId,
           machineName: mch?.name || mch?.type || t.machineType || t.machineId,
           line: t.line || mch?.currentLine || 'Line 01',
-          stationNo: mch?.stationNo || 'Station 01',
           workType: isPpm ? 'PPM' : 'BREAKDOWN',
           urgency: t.urgency || 'NORMAL',
           faultCategory: t.faultCategory || 'Breakdown Work Order',
@@ -207,7 +205,6 @@ export function PersonnelWorkHistoryTable() {
           machineId: p.machineId,
           machineName: mch?.name || mch?.type || p.machineId,
           line: mch?.currentLine || 'Line 01',
-          stationNo: mch?.stationNo || 'Station 01',
           workType: 'PPM',
           urgency: 'NORMAL',
           faultCategory: p.task || 'Preventive Maintenance Overhaul',
@@ -328,7 +325,6 @@ export function PersonnelWorkHistoryTable() {
           row.machineId,
           row.machineName,
           row.line,
-          row.stationNo,
           row.workType,
           row.urgency,
           row.faultCategory,
@@ -392,7 +388,6 @@ export function PersonnelWorkHistoryTable() {
       'Machine ID',
       'Machine Name',
       'Line',
-      'Station',
       'Work Type',
       'Urgency',
       'Issue / Task',
@@ -410,7 +405,6 @@ export function PersonnelWorkHistoryTable() {
       `"${r.machineId}"`,
       `"${r.machineName.replace(/"/g, '""')}"`,
       `"${r.line}"`,
-      `"${r.stationNo}"`,
       `"${r.workType}"`,
       `"${r.urgency}"`,
       `"${r.faultCategory.replace(/"/g, '""')}"`,
@@ -752,8 +746,6 @@ export function PersonnelWorkHistoryTable() {
                         <div className="text-[10px] text-indigo-700 font-bold font-mono mt-0.5 flex items-center gap-1">
                           <Building2 className="w-3 h-3 text-indigo-500 shrink-0" />
                           <span>{row.line}</span>
-                          <span className="text-slate-400">•</span>
-                          <span>{row.stationNo}</span>
                         </div>
                       </td>
 
@@ -1001,9 +993,6 @@ export function PersonnelWorkHistoryTable() {
                   <div className="text-[10px] font-bold text-slate-400 uppercase">Location</div>
                   <div className="text-xs font-bold text-slate-800 mt-0.5">
                     {selectedRowDetail.line}
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {selectedRowDetail.stationNo}
                   </div>
                 </div>
               </div>

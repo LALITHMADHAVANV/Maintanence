@@ -155,7 +155,7 @@ const getAssetLocationHistory = (asset: AssetHistoryRecord): LocationHistoryEntr
       date: asset.purchaseDate || new Date().toISOString().slice(0, 10),
       fromLocation: 'Receiving Inward Store',
       toLocation: asset.unit || 'Maintenance Workshop',
-      reason: 'Initial commissioning and station placement',
+      reason: 'Initial commissioning and line placement',
       movedBy: 'Store / Maintenance Lead',
       status: 'CURRENT',
       notes: 'Initial inspection completed upon arrival',
@@ -388,8 +388,8 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
           ? m.relocationHistory.map((rh, idx) => ({
               transferId: `TRF-${m.id.replace(/[^a-zA-Z0-9]/g, '')}-${String(m.relocationHistory!.length - idx).padStart(2, '0')}`,
               date: rh.movedAt ? rh.movedAt.slice(0, 10) : (m.purchaseDate || '2026-10-10'),
-              fromLocation: `${rh.fromLine}${rh.fromStation ? ` • ${rh.fromStation}` : ''}`,
-              toLocation: `${rh.toLine}${rh.toStation ? ` • ${rh.toStation}` : ''}`,
+              fromLocation: rh.fromLine,
+              toLocation: rh.toLine,
               reason: rh.reason || 'Relocation & line balancing',
               movedBy: rh.movedBy || 'Line Supervisor',
               status: idx === 0 ? 'CURRENT' : 'TRANSFERRED',
@@ -399,7 +399,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
               {
                 transferId: `TRF-${m.id.replace(/[^a-zA-Z0-9]/g, '')}-01`,
                 date: m.lastMovedAt ? m.lastMovedAt.slice(0, 10) : (m.purchaseDate || new Date().toISOString().slice(0, 10)),
-                fromLocation: m.previousLine ? `${m.previousLine}${m.previousStation ? ` • ${m.previousStation}` : ''}` : 'Receiving Inward Store',
+                fromLocation: m.previousLine || 'Receiving Inward Store',
                 toLocation: formatAssetLocation(m),
                 reason: m.lastMovedReason || 'Initial installation and commissioning',
                 movedBy: m.lastMovedBy || 'Plant Maintenance Team',
@@ -857,7 +857,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
         return {
           id: `loc-${lineName}`,
           title: `Location: ${lineName}`,
-          subtitle: `Machinery and installations stationed in ${lineName} (${lItems.length} units)`,
+          subtitle: `Machinery and installations located in ${lineName} (${lItems.length} units)`,
           icon: MapPin,
           items: lItems,
           theme: {
@@ -936,7 +936,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
         {
           id: 'reloc-transferred',
           title: 'Relocated & Transferred Fleet',
-          subtitle: `Equipment moved between lines, stations, or departments (${relocatedItems.length} units)`,
+          subtitle: `Equipment moved between lines or departments (${relocatedItems.length} units)`,
           icon: ArrowRightLeft,
           items: relocatedItems,
           theme: {
@@ -951,7 +951,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
         {
           id: 'reloc-static',
           title: 'Stationary / Initial Commissioning Fleet',
-          subtitle: `Equipment remaining at original placement station (${nonRelocatedItems.length} units)`,
+          subtitle: `Equipment remaining at original placement location (${nonRelocatedItems.length} units)`,
           icon: MapPin,
           items: nonRelocatedItems,
           theme: {
@@ -1049,7 +1049,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
       'Category',
       'Brand',
       'Model',
-      'Unit / Station',
+      'Unit / Line',
       'Record Type',
       'Event Date',
       'Ticket / Reference',
@@ -1797,7 +1797,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                   {a.unit}
                 </span>
-                <span className="text-[10px] text-slate-500">Shop-floor operational station</span>
+                <span className="text-[10px] text-slate-500">Shop-floor operational location</span>
               </div>
 
               <div>
@@ -2312,7 +2312,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
                               Name
                             </th>
                             <th className="px-3 py-2.5 min-w-[120px] text-center bg-slate-100 border-r border-b border-slate-300">
-                              Unit / Station
+                              Unit / Line
                             </th>
                             <th className="px-3 py-2.5 min-w-[110px] text-center bg-slate-100 border-r border-b border-slate-300">
                               Breakdown Risk
@@ -2542,7 +2542,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
                 <h4 className="text-xs font-extrabold text-slate-900 mt-1.5">{selectedQrAsset.name}</h4>
                 <p className="text-[11px] text-slate-500">{selectedQrAsset.brand} • {selectedQrAsset.model}</p>
                 <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
-                  Station: <span className="text-indigo-600 font-bold">{selectedQrAsset.unit}</span>
+                  Location: <span className="text-indigo-600 font-bold">{selectedQrAsset.unit}</span>
                 </p>
               </div>
             </div>

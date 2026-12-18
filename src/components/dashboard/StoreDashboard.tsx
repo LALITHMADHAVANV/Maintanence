@@ -1514,7 +1514,7 @@ export function StoreDashboard({
                   type="text"
                   value={issueMachineId}
                   onChange={(e) => setIssueMachineId(e.target.value)}
-                  placeholder="e.g. MC-OVK-101 or Station 04"
+                  placeholder="e.g. MC-OVK-101"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono focus:bg-white focus:ring-2 focus:ring-emerald-500"
                 />
               </div>

@@ -50,7 +50,6 @@ export interface DeliveryItem {
   type: 'TICKET' | 'PPM';
   machineId: string;
   machineName: string;
-  stationCode: string;
   line: string;
   dueDateFormatted: string;
   daysLeftText: string;
@@ -177,7 +176,6 @@ export function MaintenanceMilestonesAndTasks({
           type: 'TICKET' as const,
           machineId: t.machineId,
           machineName: mch?.type || mch?.brand || t.machineId,
-          stationCode: mch?.stationNo || 'Station 01',
           line: t.line || mch?.currentLine || 'Line 01',
           dueDateFormatted: isReportedToday ? 'Reported Today' : dueDateFormatted,
           daysLeftText: isCritical
@@ -223,7 +221,6 @@ export function MaintenanceMilestonesAndTasks({
           type: 'PPM' as const,
           machineId: ppm.machineId,
           machineName: mch?.type || mch?.brand || ppm.machineId,
-          stationCode: mch?.stationNo || 'Station 01',
           line: mch?.currentLine || 'Line 01',
           dueDateFormatted: isDueToday ? 'Due Today' : dueDateFormatted,
           daysLeftText: isOverdue ? 'Overdue Overhaul' : isDueToday ? 'Due Today' : 'Scheduled',
@@ -399,7 +396,6 @@ export function MaintenanceMilestonesAndTasks({
       machineId: string;
       machineName: string;
       title: string;
-      stationNo: string;
       line: string;
       downtime: string;
       urgency: string;
@@ -421,7 +417,6 @@ export function MaintenanceMilestonesAndTasks({
         machineId: r.machineId,
         machineName: mch?.type || mch?.brand || r.machineId,
         title: r.faultCategory || r.faultDetails || 'Breakdown Work Order',
-        stationNo: mch?.stationNo || 'Station 01',
         line: r.line || mch?.currentLine || 'Line 01',
         downtime: `${r.downtimeMinutes || 0}m downtime`,
         urgency: r.urgency,
@@ -447,7 +442,6 @@ export function MaintenanceMilestonesAndTasks({
         machineId: p.machineId,
         machineName: mch?.type || mch?.brand || p.machineId,
         title: p.task || `${p.frequency} Routine Overhaul`,
-        stationNo: mch?.stationNo || 'Station 01',
         line: mch?.currentLine || 'Line 01',
         downtime: `${p.frequency} Maintenance`,
         urgency: isOverdue ? 'CRITICAL' : 'NORMAL',
@@ -605,7 +599,7 @@ export function MaintenanceMilestonesAndTasks({
                         · {item.machineName}
                       </span>
                       <span className={`px-1.5 py-0.5 rounded ${compact ? 'text-[9px]' : 'text-[10px]'} font-bold bg-indigo-100 text-indigo-700 font-mono`}>
-                        {item.stationCode}
+                        {item.line}
                       </span>
                     </div>
 
@@ -935,7 +929,7 @@ export function MaintenanceMilestonesAndTasks({
                               · {item.machineName}
                             </span>
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 font-mono">
-                              {item.line} ({item.stationNo})
+                              {item.line}
                             </span>
                             <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${item.statusBadgeStyle}`}>
                               {item.statusText}

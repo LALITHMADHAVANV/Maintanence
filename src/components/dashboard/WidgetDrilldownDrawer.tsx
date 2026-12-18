@@ -719,8 +719,7 @@ export function WidgetDrilldownDrawer({
             m.id.toLowerCase().includes(q) ||
             m.model?.toLowerCase().includes(q) ||
             m.brand?.toLowerCase().includes(q) ||
-            m.currentLine?.toLowerCase().includes(q) ||
-            m.stationNo?.toLowerCase().includes(q)
+            m.currentLine?.toLowerCase().includes(q)
         );
       }
 
@@ -740,12 +739,12 @@ export function WidgetDrilldownDrawer({
           { id: 'maintenance', label: `Maintenance (${maintCount})` },
           { id: 'buffer', label: `Buffer (${bufferCount})` },
         ],
-        tableHeaders: ['ASSET CODE', 'BRAND & MODEL', 'LINE & STATION', 'CATEGORY', 'STATUS', 'ACTIONS'],
+        tableHeaders: ['ASSET CODE', 'BRAND & MODEL', 'UNIT & LINE', 'CATEGORY', 'STATUS', 'ACTIONS'],
         rows: filtered.map((m) => ({
           id: m.id,
           col1: m.id,
           col2: `${m.brand} ${m.model}`,
-          col3: [m.unit, m.area || m.currentLine, m.stationNo].filter(Boolean).join(' • '),
+          col3: [m.unit, m.area || m.currentLine].filter(Boolean).join(' • '),
           badge1: { text: m.category || 'MACHINE', bg: 'bg-slate-100 text-slate-700' },
           badge2: {
             text: m.status,

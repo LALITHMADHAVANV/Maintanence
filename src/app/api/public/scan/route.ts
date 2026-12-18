@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic';
 const assetLabel = {
   _id: 0, id: 1, name: 1, brand: 1, model: 1, category: 1,
   type: 1, typeName: 1, status: 1, unit: 1, area: 1, zone: 1,
-  department: 1, currentLine: 1, stationNo: 1,
-  previousLine: 1, previousStation: 1, previousUnit: 1, lastMovedAt: 1,
+  department: 1, currentLine: 1,
+  previousLine: 1, previousUnit: 1, lastMovedAt: 1,
 } as const;
 
 // QR visitors can read one asset's label details.
@@ -92,11 +92,9 @@ export async function POST(request: Request) {
   if (input?.action === 'ppm') return recordPreventiveMaintenance(companySlug, id, input);
   if (input?.action === 'unit-relocation-request') return requestUnitRelocation(companySlug, id, input);
   const targetLine = input?.targetLine;
-  const station = typeof input?.station === 'string' ? input.station.trim() : '';
   const reason = typeof input?.reason === 'string' ? input.reason.trim() : '';
-  if (typeof targetLine !== 'string' || !/^(Line 0[1-8]|Buffer Workshop)$/.test(targetLine) ||
-    station.length > 80 || reason.length > 300) {
-    return NextResponse.json({ error: 'Select a valid destination and enter a short station and reason.' }, { status: 400 });
+  if (typeof targetLine !== 'string' || !/^(Line 0[1-8]|Buffer Workshop)$/.test(targetLine) || reason.length > 300) {
+    return NextResponse.json({ error: 'Select a valid destination and enter a short reason.' }, { status: 400 });
   }
 
   try {
@@ -106,16 +104,15 @@ export async function POST(request: Request) {
     if (!machine) return NextResponse.json({ error: 'Asset not found.' }, { status: 404 });
     if (machine.status === 'SCRAP') return NextResponse.json({ error: 'Sign in to move a decommissioned asset.' }, { status: 403 });
 
-    const stationNo = station || 'Station 01';
-    if (machine.currentLine === targetLine && machine.stationNo === stationNo) {
+    if (machine.currentLine === targetLine) {
       return NextResponse.json({ success: true, data: await machines.findOne({ _id: machine._id }, { projection: assetLabel }) });
     }
     const movedBy = typeof input?.movedBy === 'string' && input.movedBy.trim() ? input.movedBy.trim().slice(0, 120) : 'Guest QR scan';
     const movement = {
       fromLine: machine.currentLine,
-      fromStation: machine.stationNo || 'Station 01',
+      fromStation: '',
       toLine: targetLine,
-      toStation: stationNo,
+      toStation: '',
       movedAt: new Date().toISOString(),
       movedBy,
       reason: reason || 'Floor line balancing',
@@ -125,13 +122,12 @@ export async function POST(request: Request) {
         _id: machine._id,
         lastMovedAt: machine.lastMovedAt ?? { $exists: false },
         currentLine: machine.currentLine,
-        stationNo: machine.stationNo,
         status: { $ne: 'SCRAP' },
       },
       {
         $set: {
-          currentLine: targetLine as Machine['currentLine'], stationNo,
-          previousLine: movement.fromLine, previousStation: movement.fromStation,
+          currentLine: targetLine as Machine['currentLine'],
+          previousLine: movement.fromLine,
           lastMovedAt: movement.movedAt, lastMovedBy: movement.movedBy, lastMovedReason: movement.reason,
         },
         $push: { relocationHistory: { $each: [movement], $position: 0 } },
@@ -196,7 +192,6 @@ async function requestUnitRelocation(companySlug: string, id: string, input: Rec
       currentUnit,
       targetUnit,
       currentLine: machine.currentLine,
-      currentStationNo: machine.stationNo || '',
       machineLastMovedAt: machine.lastMovedAt ?? null,
       reason,
       requestedAt: new Date().toISOString(),

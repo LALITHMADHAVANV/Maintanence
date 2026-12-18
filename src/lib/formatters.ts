@@ -58,11 +58,6 @@ export function formatAssetLocation(m?: {
     parts.push(m.currentLine);
   }
 
-  // 3. Station / Bay
-  if (m.stationNo && m.stationNo !== 'Unassigned Station') {
-    parts.push(m.stationNo);
-  }
-
   if (parts.length > 0) {
     return parts.join(' • ');
   }

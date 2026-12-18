@@ -557,7 +557,7 @@ export function SeniorMechanicDashboard({
                       <div>
                         <span className="text-xs font-extrabold text-slate-900 font-mono">{mach.id}</span>
                         <div className="text-[11px] text-slate-500 font-medium">
-                          {mach.area || mach.currentLine || 'Line 01'} • {mach.stationNo || 'Station'} • {mach.type}
+                          {mach.area || mach.currentLine || 'Line 01'} • {mach.type}
                         </div>
                       </div>
                       <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 uppercase">

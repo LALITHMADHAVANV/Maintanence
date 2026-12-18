@@ -100,7 +100,6 @@ export interface UnifiedNotificationItem {
   machineId?: string;
   machineName?: string;
   line?: string;
-  stationNo?: string;
   unit?: string;
   faultCategory?: string;
   attendedBy?: string | null;
@@ -306,7 +305,6 @@ export default function NotificationsPage() {
       );
       const machineName = matchingMachine?.name || matchingMachine?.typeName || rep.machineType || 'Industrial Machine';
       const line = rep.line || matchingMachine?.currentLine || 'Line 01';
-      const stationNo = matchingMachine?.stationNo || 'Station 01';
 
       // Scoped Unit of the broken machine
       const machineUnit = rep.unit || matchingMachine?.unit || (rep as any).unit || 'UNIT - 1';
@@ -324,12 +322,11 @@ export default function NotificationsPage() {
           category: 'UNATTENDED_5M',
           severity: 'CRITICAL',
           title: `🚨 SLA Breach: Breakdown Unattended for > 5 Minutes`,
-          message: `${rep.machineId} on ${line} (${stationNo}) has been waiting unattended for ${elapsedMin}m ${elapsedSec % 60}s. Fault: ${rep.faultCategory || rep.faultDetails}`,
+          message: `${rep.machineId} on ${line} has been waiting unattended for ${elapsedMin}m ${elapsedSec % 60}s. Fault: ${rep.faultCategory || rep.faultDetails}`,
           timestamp: rep.reportedAt || new Date().toISOString(),
           machineId: rep.machineId,
           machineName,
           line,
-          stationNo,
           unit: machineUnit,
           faultCategory: rep.faultCategory,
           attendedBy: null,
@@ -349,12 +346,11 @@ export default function NotificationsPage() {
           title: isCriticalUrgency
             ? `🔥 Critical Breakdown Warning: ${rep.machineId}`
             : `⚠️ Breakdown Ticket Active: ${rep.machineId}`,
-          message: `${line} (${stationNo}): ${rep.faultCategory || 'Defect'} - ${rep.faultDetails}. Attended by: ${rep.attendedBy || 'Awaiting assignment'}.`,
+          message: `${line}: ${rep.faultCategory || 'Defect'} - ${rep.faultDetails}. Attended by: ${rep.attendedBy || 'Awaiting assignment'}.`,
           timestamp: rep.reportedAt || new Date().toISOString(),
           machineId: rep.machineId,
           machineName,
           line,
-          stationNo,
           unit: machineUnit,
           faultCategory: rep.faultCategory,
           attendedBy: rep.attendedBy,
@@ -385,7 +381,7 @@ export default function NotificationsPage() {
         title = `⏸️ Asset Set to Standby: ${log.machineId} placed on IDLE (${log.line || 'Floor'})`;
         severity = 'WARNING';
       } else if (log.action === 'ZONE_LINE_CHANGE') {
-        title = `🔄 Asset Relocated: ${log.machineId} assigned to ${log.zone || ''} • ${log.line || ''} (${log.stationNo || 'Station'})`;
+        title = `🔄 Asset Relocated: ${log.machineId} assigned to ${log.zone || ''} • ${log.line || ''}`;
         severity = 'INFO';
       } else if (log.newStatus === 'BREAKDOWN') {
         title = `🚨 Asset Breakdown Logged: ${log.machineId} transitioned to BREAKDOWN`;
@@ -405,7 +401,6 @@ export default function NotificationsPage() {
         machineId: log.machineId,
         machineName: log.machineName,
         line: log.line,
-        stationNo: log.stationNo,
         unit: log.unit || log.machineUnit || 'UNIT - 1',
         attendedBy: log.changedBy,
         previousStatus: log.previousStatus,
@@ -450,7 +445,6 @@ export default function NotificationsPage() {
         );
         const machineName = matchingMachine?.name || matchingMachine?.typeName || 'Sewing Machine';
         const line = matchingMachine?.currentLine || 'Line 01';
-        const stationNo = matchingMachine?.stationNo || 'Station 01';
         const unit = ppm.unit || matchingMachine?.unit || 'UNIT - 1';
 
         const isElec = ppm.task?.toLowerCase().includes('elec') || ppm.task?.toLowerCase().includes('motor');
@@ -468,12 +462,11 @@ export default function NotificationsPage() {
             : isStarted
             ? `⚡ PPM In Progress: ${ppm.machineId} (${ppm.frequency})`
             : `🛠️ PPM Scheduled: ${ppm.machineId} (${ppm.frequency})`,
-          message: `${ppm.task} on ${line} (${stationNo}) — Due ${ppm.nextDue || 'Scheduled'}${ppm.assignedTo ? ` • Assigned to ${ppm.assignedTo}` : ''}. Click Start to open the QR PPM checklist.`,
+          message: `${ppm.task} on ${line} — Due ${ppm.nextDue || 'Scheduled'}${ppm.assignedTo ? ` • Assigned to ${ppm.assignedTo}` : ''}. Click Start to open the QR PPM checklist.`,
           timestamp: ppm.startedAt || ppm.nextDue || new Date(nowMs).toISOString(),
           machineId: ppm.machineId,
           machineName,
           line,
-          stationNo,
           unit,
           attendedBy: ppm.assignedTo || undefined,
           faultCategory: 'Preventive Maintenance Service',
@@ -1219,7 +1212,7 @@ export default function NotificationsPage() {
 
                         {item.line && (
                           <span className="text-xs font-semibold text-slate-700 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
-                            {item.line} {item.stationNo ? `• ${item.stationNo}` : ''}
+                            {item.line}
                           </span>
                         )}
                       </div>
@@ -1377,7 +1370,7 @@ export default function NotificationsPage() {
                   </span>
                 </div>
                 <div className="text-slate-800 font-medium">
-                  {assigningItem.unit} &bull; {assigningItem.line} &bull; {assigningItem.stationNo}
+                  {assigningItem.unit} &bull; {assigningItem.line}
                 </div>
                 <div className="text-slate-600">Issue: {assigningItem.faultCategory || assigningItem.message}</div>
               </div>

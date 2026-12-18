@@ -358,21 +358,18 @@ export function PrintableAssetDocumentModal({
                     <div className="font-black text-slate-900 text-sm mt-1">
                       {asset.previousLine || 'Original Factory Placement'}
                     </div>
-                    <div className="text-[11px] text-slate-600 mt-0.5">
-                      {asset.previousStation || 'Initial Line Configuration'}
-                    </div>
                   </div>
 
                   <div className="p-3 border-2 border-slate-900 rounded-xl bg-white">
                     <div className="text-[10px] font-bold text-emerald-700 uppercase flex items-center gap-1">
                       <MapPin className="w-3 h-3 text-emerald-600" />
-                      <span>Where Moved To (Current Active Station)</span>
+                      <span>Where Moved To (Current Location)</span>
                     </div>
                     <div className="font-black text-slate-950 text-sm mt-1">
                       {formatAssetLocation(asset)}
                     </div>
                     <div className="text-[11px] font-semibold text-emerald-700 mt-0.5">
-                      {asset.area || asset.currentLine} • {asset.stationNo} &bull; {asset.department || 'Sewing Floor'}
+                      {asset.area || asset.currentLine} &bull; {asset.department || 'Sewing Floor'}
                     </div>
                   </div>
                 </div>

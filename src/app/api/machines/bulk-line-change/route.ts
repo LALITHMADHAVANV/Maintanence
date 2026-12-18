@@ -33,7 +33,6 @@ export async function PATCH(req: Request) {
     );
     const targetLine = typeof body?.targetLine === 'string' ? body.targetLine.trim().slice(0, 80) : '';
     const requestedZone = typeof body?.targetZone === 'string' ? body.targetZone.trim().slice(0, 80) : '';
-    const stationInput = typeof body?.stationNo === 'string' ? body.stationNo.trim().slice(0, 80) : '';
     const remarks = typeof body?.remarks === 'string' ? body.remarks.trim().slice(0, 300) : '';
     const styleNo = typeof body?.styleNo === 'string' ? body.styleNo.trim().slice(0, 80) : '';
     const ocnNo = typeof body?.ocnNo === 'string' ? body.ocnNo.trim().slice(0, 80) : '';
@@ -101,8 +100,6 @@ export async function PATCH(req: Request) {
         unitZones[0]?.id ||
         '';
       const oldLine = machine.currentLine;
-      const oldStation = machine.stationNo || 'Station 01';
-      const newStation = stationInput || oldStation;
 
       const isBuffer = /buffer/i.test(targetLine);
       const isScrap = /scrap/i.test(targetLine);
@@ -137,9 +134,7 @@ export async function PATCH(req: Request) {
 
       const moveRecord = {
         fromLine: oldLine,
-        fromStation: oldStation,
         toLine: normalized.currentLine,
-        toStation: newStation,
         movedAt,
         movedBy: actorName,
         reason: combinedRemarks,
@@ -157,10 +152,8 @@ export async function PATCH(req: Request) {
               area: normalized.area || targetLine,
               location: normalized.location || targetLine,
               department: nextDepartment,
-              stationNo: newStation,
               status: nextStatus,
               previousLine: oldLine,
-              previousStation: oldStation,
               lastMovedAt: movedAt,
               lastMovedBy: actorName,
               lastMovedReason: combinedRemarks,
@@ -181,7 +174,6 @@ export async function PATCH(req: Request) {
         machineName: machine.name || machine.model || machine.id,
         zone: normalized.zone || zoneForLine || '',
         line: normalized.currentLine,
-        stationNo: newStation,
         unit: machine.unit || actorUnit || 'UNIT - 1',
         previousStatus: machine.status,
         newStatus: nextStatus,
@@ -192,7 +184,7 @@ export async function PATCH(req: Request) {
         companySlug: db.tenant,
         ...(styleNo ? { styleNo } : {}),
         ...(ocnNo ? { ocnNo } : {}),
-        notes: `Bulk line change from ${oldLine} to ${normalized.currentLine} (${newStation}) • Remarks: ${combinedRemarks}`,
+        notes: `Bulk line change from ${oldLine} to ${normalized.currentLine} • Remarks: ${combinedRemarks}`,
       });
 
       ticketSyncOps.push({

@@ -38,7 +38,6 @@ export function ScanModal({
 
   // Relocate fields
   const [targetLine, setTargetLine] = useState<FloorLine>('Line 01');
-  const [targetStation, setTargetStation] = useState<string>('Station 01');
   const [relocateReason, setRelocateReason] = useState<string>('');
 
   const { showToast } = useToast();
@@ -161,13 +160,13 @@ export function ScanModal({
       await relocateMachine(
         currentMachine.id,
         targetLine,
-        targetStation,
+        '',
         relocateReason.trim() || 'Floor line rebalancing',
         user?.name || 'Mechanic'
       );
 
       showToast(
-        `Machine ${currentMachine.id} relocated to ${targetLine} (${targetStation})`,
+        `Machine ${currentMachine.id} relocated to ${targetLine}`,
         'success'
       );
       setRelocateReason('');
@@ -238,7 +237,7 @@ export function ScanModal({
                 {currentMachine.previousLine && (
                   <div className="text-amber-800 text-[10px] mt-1 flex items-center gap-1 font-medium bg-amber-50/90 px-2 py-0.5 rounded border border-amber-200">
                     <ArrowRightLeft className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                    <span>Held before: <strong className="text-amber-950">{currentMachine.previousLine}</strong> ({currentMachine.previousStation || 'Station'})</span>
+                    <span>Held before: <strong className="text-amber-950">{currentMachine.previousLine}</strong></span>
                   </div>
                 )}
               </div>
@@ -532,19 +531,6 @@ export function ScanModal({
                     <option value="Scrap Bay">Decommission / Scrap Salvage Bay</option>
                   </optgroup>
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Target Station Position
-                </label>
-                <input
-                  type="text"
-                  value={targetStation}
-                  onChange={(e) => setTargetStation(e.target.value)}
-                  placeholder="Station 06"
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-slate-800"
-                />
               </div>
 
               <div>

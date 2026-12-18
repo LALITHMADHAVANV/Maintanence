@@ -244,7 +244,7 @@ export async function createMachine(machine: Machine): Promise<void> {
 export async function relocateMachine(
   machineId: string,
   targetLine: FloorLine,
-  stationNo: string,
+  stationNo: string = '',
   reason: string = 'Line rebalancing',
   mechanicName: string = 'Staff'
 ): Promise<void> {
@@ -264,16 +264,16 @@ export async function relocateMachine(
 
   const canonicalId = machine.id;
   const oldLine = machine.currentLine;
-  const oldStation = machine.stationNo || 'Station 01';
-  const newStation = stationNo || 'Station 01';
+  const oldStation = machine.stationNo || '';
+  const newStation = stationNo.trim();
   const newStatus = targetLine === 'Buffer Workshop' ? 'BUFFER' : targetLine === 'Scrap Bay' ? 'SCRAP' : 'ACTIVE';
   const movedAt = new Date().toISOString();
 
   const moveRecord = {
     fromLine: oldLine,
-    fromStation: oldStation,
+    ...(oldStation ? { fromStation: oldStation } : {}),
     toLine: targetLine,
-    toStation: newStation,
+    ...(newStation ? { toStation: newStation } : {}),
     movedAt,
     movedBy: mechanicName,
     reason,
@@ -288,10 +288,10 @@ export async function relocateMachine(
         currentLine: targetLine,
         area: targetLine,
         department: targetLine.includes('Line') ? 'Sewing Floor' : (targetLine as any),
-        stationNo: newStation,
+        ...(newStation ? { stationNo: newStation } : {}),
         status: newStatus,
         previousLine: oldLine,
-        previousStation: oldStation,
+        ...(oldStation ? { previousStation: oldStation } : {}),
         lastMovedAt: movedAt,
         lastMovedReason: reason,
         lastMovedBy: mechanicName,
@@ -333,14 +333,14 @@ export async function relocateMachine(
     line: targetLine,
     reportedAt: movedAt,
     reportedBy: mechanicName,
-    faultCategory: 'Line Rebalancing',
-    faultDetails: `Relocated from ${oldLine} (${oldStation}) to ${targetLine} (${newStation}). Reason: ${reason}`,
-    urgency: 'WARNING',
-    status: 'COMPLETED',
-    attendedBy: mechanicName,
-    resolvedAt: movedAt,
-    downtimeMinutes: 15,
-    actionTaken: `Transferred machine from ${oldLine} (${oldStation}) to ${targetLine} (${newStation}). Re-leveled on floor, connected pneumatics, and tested sewing tension.`,
+      faultCategory: 'Line Rebalancing',
+      faultDetails: `Relocated from ${oldLine} to ${targetLine}. Reason: ${reason}`,
+      urgency: 'WARNING',
+      status: 'COMPLETED',
+      attendedBy: mechanicName,
+      resolvedAt: movedAt,
+      downtimeMinutes: 15,
+      actionTaken: `Transferred machine from ${oldLine} to ${targetLine}. Re-leveled on floor, connected pneumatics, and tested sewing tension.`,
     partsUsed: [],
   };
 
@@ -364,7 +364,6 @@ export async function bulkLineChangeMachines(input: {
   machineIds: string[];
   targetLine: string;
   targetZone?: string;
-  stationNo?: string;
   remarks: string;
   styleNo?: string;
   ocnNo?: string;

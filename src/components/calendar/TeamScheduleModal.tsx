@@ -462,7 +462,7 @@ export function TeamScheduleModal({
           {/* Mechanic-by-Mechanic Roster Grid */}
           <div className="space-y-4">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 flex items-center gap-2">
-              <span>Mechanic Work Stations & Assigned Floor Tasks</span>
+              <span>Mechanic Workload &amp; Assigned Floor Tasks</span>
               <span className="text-[11px] font-normal text-slate-400">
                 (Click &apos;Reassign&apos; to rebalance floor load)
               </span>

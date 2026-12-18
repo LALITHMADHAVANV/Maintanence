@@ -134,9 +134,8 @@ export default function MachinesPage() {
   const [isCustomZone, setIsCustomZone] = useState<boolean>(false);
   const [customZoneInput, setCustomZoneInput] = useState<string>('');
 
-  // Floor Line & Station Placement (Manual Entry + Quick-Pick Chips)
+  // Floor Line Placement (Manual Entry + Quick-Pick Chips)
   const [mLine, setMLine] = useState<string>('Line 01');
-  const [mStation, setMStation] = useState<string>('');
 
   // Available lines for the current selected zone
   const availableLinesForZone = useMemo(() => {
@@ -309,7 +308,6 @@ export default function MachinesPage() {
     setIsCustomZone(false);
     setCustomZoneInput('');
     setMLine('Line 01');
-    setMStation('');
     setIsCustomBrand(false);
     setCustomBrandInput('');
     setIsCustomType(false);
@@ -430,7 +428,6 @@ export default function MachinesPage() {
       zone: finalZone,
       currentLine: finalLine,
       department: userDept,
-      stationNo: mStation.trim() || 'Line Standard',
       totalDowntimeMinutes: 0,
       ageYears: parseFloat(calculatedAge) || 0,
       specs: finalSpecs,
@@ -485,7 +482,6 @@ export default function MachinesPage() {
       unit: mUnit.trim() || 'Unassigned Unit',
       area: mArea.trim() || 'Unassigned Area',
       currentLine: userLine,
-      stationNo: mStation.trim() || 'Unassigned Station',
       purchaseDate: mDate,
       status: existing?.status || 'ACTIVE',
       category: selectedCategory,
@@ -493,7 +489,6 @@ export default function MachinesPage() {
       department: userDept,
       operator: existing?.operator || 'Plant Operator',
       previousLine: existing?.previousLine,
-      previousStation: existing?.previousStation,
       lastMovedAt: existing?.lastMovedAt,
       lastMovedReason: existing?.lastMovedReason,
       lastMovedBy: existing?.lastMovedBy,
@@ -511,7 +506,6 @@ export default function MachinesPage() {
     mMotor,
     mUnit,
     mArea,
-    mStation,
     mDate,
     machines,
     selectedCategory,
@@ -551,7 +545,6 @@ export default function MachinesPage() {
       category: selectedCategory || '',
       unit: mUnit.trim() || '',
       area: mArea.trim() || '',
-      station: mStation.trim() || '',
       date: mDate || '',
       cost: mCost ? String(mCost) : '',
     });
@@ -566,7 +559,6 @@ export default function MachinesPage() {
     selectedCategory,
     mUnit,
     mArea,
-    mStation,
     mDate,
     mCost,
     isCustomBrand,

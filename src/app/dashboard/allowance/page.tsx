@@ -1154,7 +1154,7 @@ export default function AllowancePage() {
         res.push({
           id: 'reloc-static',
           title: 'Stationary / Original Placement Fleet',
-          subtitle: `${staticItems.length} equipment remaining at original placement station`,
+          subtitle: `${staticItems.length} equipment remaining at original placement location`,
           icon: Building2,
           items: staticItems,
           totalPurchase: staticItems.reduce((s, i) => s + (i.purchasePrice || 0), 0),
@@ -1262,7 +1262,7 @@ export default function AllowancePage() {
       'Group / Category',
       'Sub-Category',
       'Company / Brand',
-      'Location / Station',
+      'Location / Line',
       'Purchase Date',
       'Age',
       'Purchase Price (INR)',

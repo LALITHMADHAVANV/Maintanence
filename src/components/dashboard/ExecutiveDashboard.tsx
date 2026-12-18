@@ -82,7 +82,6 @@ export function ExecutiveDashboard({
     cost: number;
     priority: string;
     line?: string;
-    station?: string;
   } | null>(null);
 
   // Widget Drilldown Drawer State
@@ -226,7 +225,6 @@ export function ExecutiveDashboard({
           priority,
           priorityColor,
           line: m.currentLine,
-          station: m.stationNo,
         };
       })
       .slice(0, 5);
@@ -1612,7 +1610,7 @@ export function ExecutiveDashboard({
                 </div>
                 {selectedReplacement.line && (
                   <div className="text-slate-500 text-[11px]">
-                    Current Location: {selectedReplacement.line} • Station: {selectedReplacement.station || 'Unspecified'}
+                    Current Location: {selectedReplacement.line}
                   </div>
                 )}
                 <div className="flex items-center justify-between pt-2 border-t border-slate-200/80">

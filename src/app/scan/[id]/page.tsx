@@ -135,7 +135,6 @@ function ScanContent({ companySlug }: { companySlug: string }) {
 
   // Relocate Form
   const [targetLine, setTargetLine] = useState<FloorLine>('Line 01');
-  const [targetStation, setTargetStation] = useState('');
   const [relocateReason, setRelocateReason] = useState('');
   const [targetUnit, setTargetUnit] = useState('');
   const [unitRelocationRequestId, setUnitRelocationRequestId] = useState('');
@@ -226,7 +225,6 @@ function ScanContent({ companySlug }: { companySlug: string }) {
         }
         setPendingUnitRelocation(data.pendingUnitRelocation || null);
         setTargetLine(data.data.currentLine);
-        setTargetStation(data.data.stationNo);
         const sourceUnit = data.data.unit || 'UNIT - 1';
         const destinationUnit = FACTORY_UNITS.find((unit) =>
           unit.id !== 'All Units' && !matchesUnit(sourceUnit, unit.id)
@@ -403,7 +401,6 @@ function ScanContent({ companySlug }: { companySlug: string }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             targetLine,
-            station: targetStation,
             reason: relocateReason,
             movedBy: user?.name || undefined,
           }),
@@ -411,20 +408,19 @@ function ScanContent({ companySlug }: { companySlug: string }) {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Failed to relocate machine');
         setMachine(result.data);
-        setTargetStation(result.data.stationNo);
         setRelocateReason('');
-        showToast(`Machine ${machine.id} relocated to ${result.data.currentLine} (${result.data.stationNo})`, 'success');
+        showToast(`Machine ${machine.id} relocated to ${result.data.currentLine}`, 'success');
         return;
       }
       await relocateMachine(
         machine.id,
         targetLine,
-        targetStation || 'Station 01',
+        '',
         relocateReason.trim() || 'Floor line balancing',
         user?.name || 'Line Supervisor'
       );
 
-      showToast(`Machine ${machine.id} relocated to ${targetLine} (${targetStation})`, 'success');
+      showToast(`Machine ${machine.id} relocated to ${targetLine}`, 'success');
       setRelocateReason('');
       router.push('/dashboard');
     } catch (err) {
@@ -638,7 +634,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
               <div className="flex items-center gap-1.5 truncate">
                 <ArrowRightLeft className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span className="text-slate-600">Held before:</span>
-                <span className="font-semibold text-slate-900 truncate">{machine.previousLine} ({machine.previousStation || 'Station'})</span>
+                <span className="font-semibold text-slate-900 truncate">{machine.previousLine}</span>
               </div>
               {machine.lastMovedAt && (
                 <span className="text-[10px] text-slate-500 shrink-0 ml-2 font-mono">
@@ -803,7 +799,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
               ) : (
                 <form onSubmit={handleRelocateSubmit} className="space-y-4">
                   <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs text-indigo-900">
-                    Current location: <strong>{machine.currentLine} · {machine.stationNo || 'Station not set'}</strong>
+                    Current location: <strong>{machine.currentLine}</strong>
                   </div>
 
                   <div className="space-y-1">
@@ -812,11 +808,6 @@ function ScanContent({ companySlug }: { companySlug: string }) {
                       {Array.from({ length: 8 }, (_, index) => `Line ${String(index + 1).padStart(2, '0')}`).map((line) => <option key={line} value={line}>{line}</option>)}
                       <option value="Buffer Workshop">Buffer Workshop</option>
                     </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label htmlFor="qr-target-station" className="block text-xs font-semibold text-slate-700">Destination station *</label>
-                    <input id="qr-target-station" type="text" value={targetStation} onChange={(e) => setTargetStation(e.target.value)} maxLength={80} required placeholder="e.g. Station 04" className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500" />
                   </div>
 
                   <div className="space-y-1">
