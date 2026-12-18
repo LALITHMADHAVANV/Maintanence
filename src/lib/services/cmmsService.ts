@@ -366,6 +366,8 @@ export async function bulkLineChangeMachines(input: {
   targetZone?: string;
   stationNo?: string;
   remarks: string;
+  styleNo?: string;
+  ocnNo?: string;
 }): Promise<{ updatedCount: number; message: string }> {
   const res = await apiFetch('/api/machines/bulk-line-change', {
     method: 'PATCH',

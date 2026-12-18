@@ -30,13 +30,8 @@ import { bulkLineChangeMachines, fetchMachinesOnce, subscribeMachines } from '@/
 import type { Machine } from '@/types/cmms';
 
 const REMARK_OPTIONS = [
-  'Layout',
-  'Style Changeover',
-  'Line Balancing',
+  'Layout Change',
   'Breakdown Replacement',
-  'Preventive Maintenance',
-  'Buffer Transfer',
-  'Other',
 ] as const;
 
 export default function BulkLineChangePage() {
@@ -53,8 +48,9 @@ export default function BulkLineChangePage() {
   const [selectedMachineIds, setSelectedMachineIds] = useState<string[]>([]);
   const [targetLine, setTargetLine] = useState('');
   const [stationNo, setStationNo] = useState('');
-  const [remarkOption, setRemarkOption] = useState<string>('Layout');
-  const [customRemark, setCustomRemark] = useState('');
+  const [remarkOption, setRemarkOption] = useState<string>('Layout Change');
+  const [styleNo, setStyleNo] = useState('');
+  const [ocnNo, setOcnNo] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const companySlug = canonicalCompanySlug(user?.companySlug) || 'sahana';
@@ -269,10 +265,9 @@ export default function BulkLineChangePage() {
       showToast('Select a destination line.', 'warning');
       return;
     }
-    const finalRemarks =
-      remarkOption === 'Other' ? customRemark.trim() : remarkOption;
+    const finalRemarks = remarkOption.trim();
     if (!finalRemarks) {
-      showToast('Enter remarks for the bulk line change.', 'warning');
+      showToast('Select remarks for the bulk line change.', 'warning');
       return;
     }
 
@@ -284,11 +279,14 @@ export default function BulkLineChangePage() {
         targetZone: targetZoneForSelection,
         stationNo: stationNo.trim() || undefined,
         remarks: finalRemarks,
+        styleNo: styleNo.trim() || undefined,
+        ocnNo: ocnNo.trim() || undefined,
       });
       showToast(result.message, 'success');
       setSelectedMachineIds([]);
       setStationNo('');
-      if (remarkOption === 'Other') setCustomRemark('');
+      setStyleNo('');
+      setOcnNo('');
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to apply bulk line change.',
@@ -663,21 +661,36 @@ export default function BulkLineChangePage() {
           </button>
         </div>
 
-        {remarkOption === 'Other' && (
-          <div className="space-y-1">
-            <label htmlFor="bulk-custom-remark" className="block text-[10px] font-bold uppercase tracking-wider text-slate-700">
-              Custom Remark *
+        {remarkOption && (
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
+                Style No.
+              </span>
+              <input
+                type="text"
+                aria-label="Style No."
+                value={styleNo}
+                onChange={(e) => setStyleNo(e.target.value)}
+                maxLength={80}
+                placeholder="Type Style No. (e.g. ST-204)"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
             </label>
-            <input
-              id="bulk-custom-remark"
-              type="text"
-              value={customRemark}
-              onChange={(e) => setCustomRemark(e.target.value)}
-              maxLength={300}
-              required
-              placeholder="Enter reason for bulk line change..."
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <label className="space-y-1 text-xs">
+              <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
+                OCN No.
+              </span>
+              <input
+                type="text"
+                aria-label="OCN No."
+                value={ocnNo}
+                onChange={(e) => setOcnNo(e.target.value)}
+                maxLength={80}
+                placeholder="Type OCN No. (e.g. OCN-108)"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </label>
           </div>
         )}
       </form>

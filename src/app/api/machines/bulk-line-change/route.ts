@@ -35,6 +35,16 @@ export async function PATCH(req: Request) {
     const requestedZone = typeof body?.targetZone === 'string' ? body.targetZone.trim().slice(0, 80) : '';
     const stationInput = typeof body?.stationNo === 'string' ? body.stationNo.trim().slice(0, 80) : '';
     const remarks = typeof body?.remarks === 'string' ? body.remarks.trim().slice(0, 300) : '';
+    const styleNo = typeof body?.styleNo === 'string' ? body.styleNo.trim().slice(0, 80) : '';
+    const ocnNo = typeof body?.ocnNo === 'string' ? body.ocnNo.trim().slice(0, 80) : '';
+    const combinedRemarks = [
+      remarks,
+      styleNo ? `Style No: ${styleNo}` : '',
+      ocnNo ? `OCN No: ${ocnNo}` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ')
+      .slice(0, 360);
 
     if (machineIds.length === 0 || machineIds.length > 500) {
       return NextResponse.json({ error: 'Select between 1 and 500 machines to update.' }, { status: 400 });
@@ -132,7 +142,9 @@ export async function PATCH(req: Request) {
         toStation: newStation,
         movedAt,
         movedBy: actorName,
-        reason: remarks,
+        reason: combinedRemarks,
+        ...(styleNo ? { styleNo } : {}),
+        ...(ocnNo ? { ocnNo } : {}),
       };
 
       machineOps.push({
@@ -151,7 +163,7 @@ export async function PATCH(req: Request) {
               previousStation: oldStation,
               lastMovedAt: movedAt,
               lastMovedBy: actorName,
-              lastMovedReason: remarks,
+              lastMovedReason: combinedRemarks,
               updatedAt: movedAt,
               company: db.companyName,
               companySlug: db.tenant,
@@ -178,7 +190,9 @@ export async function PATCH(req: Request) {
         changedAt: movedAt,
         company: db.companyName,
         companySlug: db.tenant,
-        notes: `Bulk line change from ${oldLine} to ${normalized.currentLine} (${newStation}) • Remarks: ${remarks}`,
+        ...(styleNo ? { styleNo } : {}),
+        ...(ocnNo ? { ocnNo } : {}),
+        notes: `Bulk line change from ${oldLine} to ${normalized.currentLine} (${newStation}) • Remarks: ${combinedRemarks}`,
       });
 
       ticketSyncOps.push({
@@ -211,8 +225,8 @@ export async function PATCH(req: Request) {
       success: true,
       updatedCount: machineOps.length,
       targetLine,
-      remarks,
-      message: `${machineOps.length} machine(s) moved to ${targetLine} (${remarks}).`,
+      remarks: combinedRemarks,
+      message: `${machineOps.length} machine(s) moved to ${targetLine} (${combinedRemarks}).`,
     });
   } catch (err: unknown) {
     if (err instanceof TenantError) {
