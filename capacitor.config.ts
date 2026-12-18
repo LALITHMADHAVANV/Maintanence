@@ -13,6 +13,7 @@ const config: CapacitorConfig = {
   plugins: {
     SystemBars: {
       style: 'LIGHT',
+      insetsHandling: 'disable',
     },
   },
   ...(appUrl
