@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
-import { canAccessRoute, isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
+import { canAccessRoute, canManageOperations, isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
 import { useNav } from '@/context/NavContext';
 import { PageLoadingIndicator } from './PageLoadingIndicator';
 import { useState } from 'react';
@@ -36,7 +36,10 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const hasConfiguredNav = !navFailed && navPath !== undefined;
   const navReady = !user || navLoadedFor === user.uid;
   const isCoreTechnicianRoute = isTechnicalRole(userRole) && (cleanPath === '/dashboard/calendar' || cleanPath === '/dashboard/scanner' || cleanPath === '/dashboard/ppm-scheduler');
-  const isAuthorized = canAccessRoute(userRole, pathname) && (isCoreTechnicianRoute || (isInDepartmentMenu && hasConfiguredNav));
+  const isSupervisorBulkLineRoute =
+    cleanPath === '/dashboard/bulk-line-change' &&
+    (userRole === 'SENIOR_MECHANIC' || userRole === 'SENIOR_ELECTRICIAN' || canManageOperations(userRole));
+  const isAuthorized = canAccessRoute(userRole, pathname) && (isCoreTechnicianRoute || isSupervisorBulkLineRoute || (isInDepartmentMenu && hasConfiguredNav));
 
   useEffect(() => {
     if (isLoading || (user && (!departmentNavigationReady || !navReady))) return;

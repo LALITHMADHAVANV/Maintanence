@@ -360,6 +360,30 @@ export async function relocateMachine(
   }
 }
 
+export async function bulkLineChangeMachines(input: {
+  machineIds: string[];
+  targetLine: string;
+  targetZone?: string;
+  stationNo?: string;
+  remarks: string;
+}): Promise<{ updatedCount: number; message: string }> {
+  const res = await apiFetch('/api/machines/bulk-line-change', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || !payload?.success) {
+    throw new Error(payload?.error || 'Failed to update machine lines.');
+  }
+
+  await Promise.all([fetchMachinesOnce(true), fetchRepairsOnce(true)]);
+  return {
+    updatedCount: Number(payload.updatedCount) || input.machineIds.length,
+    message: typeof payload.message === 'string' ? payload.message : 'Bulk line change completed.',
+  };
+}
+
 export async function updateMachineStatus(
   machineId: string,
   status: MachineStatus

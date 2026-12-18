@@ -183,6 +183,7 @@ const titles: Record<string, string> = {
   'ppm-scheduler': 'Preventive maintenance', 'mechanic-roster': 'Maintenance team',
   scanner: 'QR Scanner',
   'relocation-requests': 'Unit Relocation Requests',
+  'bulk-line-change': 'Bulk line change',
   history: 'T&A', 'asset-log': 'Asset log', messages: 'Notifications',
   settings: 'Settings', kpi: 'Performance', 'floor-tracker': 'Factory floor',
 };
