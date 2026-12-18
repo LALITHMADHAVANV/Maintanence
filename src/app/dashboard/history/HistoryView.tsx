@@ -1203,7 +1203,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-                  {isFloorTechnician ? 'My Work History & Completed Works' : 'Completed TNAs: History of Completed Works'}
+                  {isFloorTechnician ? 'My Work History & Completed Works' : 'Completed Breakdown Status: History of Completed Works'}
                 </h1>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                   {isFloorTechnician ? 'Personal Ledger' : 'History Archive'}
@@ -1246,7 +1246,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-                  Completed TNAs: History of Completed Works
+                  Completed Breakdown Status: History of Completed Works
                 </h1>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                   History Archive
@@ -1647,7 +1647,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
             <div className="pb-3 border-b border-slate-100">
               <h3 className="text-sm font-bold text-slate-900">
-                Time &amp; Action (T&amp;A) Milestone Progress
+                Breakdown Status Milestone Progress
               </h3>
               <p className="text-[11px] text-slate-500">
                 Detailed audit of Planned vs Actual maintenance execution milestones

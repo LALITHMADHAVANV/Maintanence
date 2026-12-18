@@ -19,7 +19,7 @@ export function tnaExportRecords(rows: TnaRow[]) {
 export async function downloadTna(format: 'pdf' | 'excel', rows: TnaRow[], start: string, end: string) {
   const records = tnaExportRecords(rows);
   const dateRange = `Date range: ${start} to ${end} (IST)`;
-  const filename = `T-and-A-${start}-to-${end}`;
+  const filename = `Breakdown-Status-${start}-to-${end}`;
   if (format === 'excel') {
     const XLSX = await import('xlsx');
     // Strings remain text cells, including values beginning with =, +, -, or @.
@@ -28,7 +28,7 @@ export async function downloadTna(format: 'pdf' | 'excel', rows: TnaRow[], start
     sheet['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }];
     sheet['!autofilter'] = { ref: `A3:I${records.length + 3}` };
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, sheet, 'T&A');
+    XLSX.utils.book_append_sheet(workbook, sheet, 'Breakdown Status');
     XLSX.writeFile(workbook, `${filename}.xlsx`);
   } else {
     const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);

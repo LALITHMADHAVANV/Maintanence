@@ -171,7 +171,7 @@ export function Navbar() {
             icon: Package,
           },
           {
-            label: 'T&A',
+            label: 'Breakdown Status',
             href: '/dashboard/history',
             icon: History,
           },
@@ -219,7 +219,7 @@ export function Navbar() {
             icon: Package,
           },
           {
-            label: 'T&A',
+            label: 'Breakdown Status',
             href: '/dashboard/history',
             icon: History,
           },
@@ -254,7 +254,7 @@ export function Navbar() {
             icon: Package,
           },
           {
-            label: 'T&A',
+            label: 'Breakdown Status',
             href: '/dashboard/history',
             icon: History,
           },
@@ -318,7 +318,7 @@ export function Navbar() {
             badgeColor: 'bg-amber-100 text-amber-800',
           },
           {
-            label: 'T&A',
+            label: 'Breakdown Status',
             href: '/dashboard/history',
             icon: History,
           },
@@ -358,7 +358,7 @@ export function Navbar() {
           badge: pendingPpmCount > 0 ? pendingPpmCount : null,
           badgeColor: 'bg-amber-100 text-amber-800',
         },
-        { label: 'T&A', href: '/dashboard/history', icon: Layers },
+        { label: 'Breakdown Status', href: '/dashboard/history', icon: Layers },
         {
           label: 'Asset Master',
           href: '/dashboard/asset-types',

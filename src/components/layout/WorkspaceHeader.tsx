@@ -176,7 +176,7 @@ function NotificationBell({ machines }: { machines: Machine[] }) {
 }
 
 const titles: Record<string, string> = {
-  'assign-task': 'Assign a task', 'active-tna': 'T&A',
+  'assign-task': 'Assign a task', 'active-tna': 'Breakdown Status',
   allowance: 'Allowances', users: 'User access', 'store-inbox': 'Store requests',
   dashboard: 'Plant overview', 'asset-types': 'Equipment fleet', 'lease-assets': 'Lease assets', machines: 'Equipment',
   calendar: 'Team overview', inventory: 'Spare parts',
@@ -184,7 +184,7 @@ const titles: Record<string, string> = {
   scanner: 'QR Scanner',
   'relocation-requests': 'Unit Relocation Requests',
   'bulk-line-change': 'Bulk line change',
-  history: 'T&A', 'asset-log': 'Asset log', messages: 'Notifications',
+  history: 'Breakdown Status', 'asset-log': 'Asset log', messages: 'Notifications',
   settings: 'Settings', kpi: 'Performance', 'floor-tracker': 'Factory floor',
 };
 

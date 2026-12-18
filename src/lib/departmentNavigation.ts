@@ -2,7 +2,7 @@ import { canAccessRoute, normalizeRole } from '@/lib/constants/roles';
 
 export const departmentMenuGroups = [
   { label: 'Overview', items: [['/dashboard', 'Dashboard'], ['/dashboard/calendar', 'Team Overview'], ['/dashboard/mechanic-roster', 'Process In-Charges'], ['/dashboard/relocation-requests', 'Unit Relocation Requests'], ['/dashboard/messages', 'Notifications']] },
-  { label: 'Work & equipment', items: [['/dashboard/scanner', 'QR Scanner'], ['/dashboard/ppm-scheduler', 'PPM Scheduler'], ['/dashboard/history', 'T&A'], ['/dashboard/asset-types', 'Asset'], ['/dashboard/lease-assets', 'Lease Assets'], ['/dashboard/machines', 'Asset Registration'], ['/dashboard/asset-log', 'Asset Log'], ['/dashboard/bulk-line-change', 'Bulk Line Change']] },
+  { label: 'Work & equipment', items: [['/dashboard/scanner', 'QR Scanner'], ['/dashboard/ppm-scheduler', 'PPM Scheduler'], ['/dashboard/history', 'Breakdown Status'], ['/dashboard/asset-types', 'Asset'], ['/dashboard/lease-assets', 'Lease Assets'], ['/dashboard/machines', 'Asset Registration'], ['/dashboard/asset-log', 'Asset Log'], ['/dashboard/bulk-line-change', 'Bulk Line Change']] },
   { label: 'Store & administration', items: [['/dashboard/store-inbox', 'Mechanic Indents'], ['/dashboard/inventory', 'Stock Maintenance'], ['/dashboard/kpi', 'Department KPI'], ['/dashboard/settings', 'Settings']] },
 ];
 

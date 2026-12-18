@@ -58,20 +58,20 @@ export function TnaPage() {
   }
   return <div className="min-w-0 space-y-4 pb-10">
     <div>
-      <div><h1 className="text-2xl font-bold text-slate-900">T&amp;A</h1><p className="mt-1 text-sm text-slate-500">Active and completed breakdown tickets and PPM work / {selectedUnit}</p></div>
+      <div><h1 className="text-2xl font-bold text-slate-900">Breakdown Status</h1><p className="mt-1 text-sm text-slate-500">Active and completed breakdown tickets and PPM work / {selectedUnit}</p></div>
     </div>
       <div className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 [&>*]:shrink-0">
         <label><span className="sr-only">Date range</span><select className={field} value={period} onChange={event => setPeriod(event.target.value as TnaPeriod)}><option value="TODAY">Today</option><option value="WEEK">This Week</option><option value="MONTH">This Month</option><option value="CUSTOM">Custom Date</option></select></label>
         {period === 'CUSTOM' && <><label className="flex items-center gap-2 text-xs text-slate-500">From<input aria-label="From date" type="date" value={start} onChange={event => setStart(event.target.value)} className={field} /></label><label className="flex items-center gap-2 text-xs text-slate-500">To<input aria-label="To date" type="date" value={end} min={start} onChange={event => setEnd(event.target.value)} className={field} /></label></>}
         <select aria-label="Action status" className={field} value={status} onChange={event => setStatus(event.target.value)}><option value="ALL">All Actions</option><option value="PENDING">Pending</option><option value="COMPLETED">Completed</option></select>
-        <label className="relative min-w-60 flex-1"><span className="sr-only">Search T&amp;A records</span><Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search ticket, machine, technician..." className={`${field} w-full pl-9`} /></label>
+        <label className="relative min-w-60 flex-1"><span className="sr-only">Search Breakdown Status records</span><Search aria-hidden="true" className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search ticket, machine, technician..." className={`${field} w-full pl-9`} /></label>
         <button type="button" onClick={() => { setExportError(''); exportDialog.current?.showModal(); }} disabled={invalidRange || rows.length === 0} className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"><Download aria-hidden="true" className="h-4 w-4" />Export</button>
       </div>
       <p className="text-xs text-slate-500">{rows.length} records / {range.start} to {range.end} (IST). Filters use reported date for breakdowns and started or scheduled date for PPM.</p>
     {invalidRange && <p role="alert" className="text-sm text-rose-600">Choose a valid start and end date. The end date must be on or after the start date.</p>}
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="overflow-x-auto"><table className="w-full min-w-[1250px] text-left text-xs">
-        <caption className="sr-only">T&amp;A records for the selected unit and date range</caption>
+        <caption className="sr-only">Breakdown Status records for the selected unit and date range</caption>
         <thead className="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-700"><tr>{['#', 'Reported / Started', 'Type', 'Machine & Location', 'Issue / Task Details', 'Current Status', 'Attending Technician', 'Live Downtime', 'Action'].map(title => <th key={title} scope="col" className="border-r border-slate-200 px-4 py-4 last:border-r-0">{title}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">{rows.map((row, index) => <tr key={row.key} className="align-top hover:bg-slate-50/60">
           <td className="px-4 py-4 text-slate-400">{index + 1}</td>
@@ -83,7 +83,7 @@ export function TnaPage() {
           <td className="px-4 py-4 font-medium">{row.technician}</td>
           <td className="whitespace-nowrap px-4 py-4 font-mono tabular-nums">{formatDuration(row.downtime)}<p className="mt-1 font-sans text-[10px] text-slate-400">{row.completed ? 'Final duration' : row.type === 'PPM' && !row.startedAt ? 'Not started' : row.status === 'REJECTED' ? 'Rejected' : 'Live'}</p></td>
           <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${row.completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>{row.completed ? 'Completed' : 'Pending'}</span></td>
-        </tr>)}{rows.length === 0 && <tr><td colSpan={9} className="px-6 py-14 text-center text-sm text-slate-500">No T&amp;A records match these filters.</td></tr>}</tbody>
+        </tr>)}{rows.length === 0 && <tr><td colSpan={9} className="px-6 py-14 text-center text-sm text-slate-500">No Breakdown Status records match these filters.</td></tr>}</tbody>
       </table></div>
     </div>
     <dialog ref={exportDialog} aria-labelledby="tna-export-title" className="fixed inset-0 m-auto w-[calc(100vw-32px)] max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-xl backdrop:bg-slate-950/50 backdrop:backdrop-blur-sm" onCancel={event => { if (exporting) event.preventDefault(); }}>

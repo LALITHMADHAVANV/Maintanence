@@ -234,7 +234,7 @@ export function Sidebar() {
                 icon: Package,
               },
               {
-                label: 'T&A',
+                label: 'Breakdown Status',
                 href: '/dashboard/history',
                 icon: History,
               },
@@ -290,7 +290,7 @@ export function Sidebar() {
                 icon: Package,
               },
               {
-                label: 'T&A',
+                label: 'Breakdown Status',
                 href: '/dashboard/history',
                 icon: History,
               },
@@ -344,7 +344,7 @@ export function Sidebar() {
                 icon: Package,
               },
               {
-                label: 'T&A',
+                label: 'Breakdown Status',
                 href: '/dashboard/history',
                 icon: History,
               },
@@ -427,7 +427,7 @@ export function Sidebar() {
                 badgeColor: 'bg-amber-100 text-amber-800',
               },
               {
-                label: 'T&A',
+                label: 'Breakdown Status',
                 href: '/dashboard/history',
                 icon: History,
               },
@@ -474,10 +474,10 @@ export function Sidebar() {
           ],
         },
         {
-          title: 'TNA',
+          title: 'Breakdown Status',
           items: [
             {
-              label: 'T&A',
+              label: 'Breakdown Status',
               href: '/dashboard/history',
               icon: CheckCircle2,
             },
