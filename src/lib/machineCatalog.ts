@@ -769,6 +769,22 @@ export function getAssetSubtypeMeta(type: MachineType): AssetSubtypeDef | undefi
   return ASSET_SUBTYPE_LOOKUP[type];
 }
 
+export function formatMachineTypeLabel(type?: string | null, typeName?: string | null): string {
+  const cleanTypeName = typeof typeName === 'string' ? typeName.trim() : '';
+  if (cleanTypeName) return cleanTypeName;
+
+  const cleanType = typeof type === 'string' ? type.trim() : '';
+  if (!cleanType) return '';
+
+  const assetMeta = ASSET_SUBTYPE_LOOKUP[cleanType];
+  if (assetMeta?.name) return assetMeta.name;
+
+  const sewingMeta = SUBTYPE_LOOKUP[cleanType];
+  if (sewingMeta?.name) return sewingMeta.name;
+
+  return cleanType.replace(/_/g, ' ');
+}
+
 export function getCategoryForType(type: MachineType): MachineCategoryGroup {
   const norm = (type || '').toUpperCase();
   if (

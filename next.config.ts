@@ -74,6 +74,10 @@ const nextConfig: NextConfig = {
         source: '/:company/call-booking',
         destination: '/call-booking',
       },
+      {
+        source: '/:company/resolved-machine',
+        destination: '/resolved-machine',
+      },
     ];
   },
 };

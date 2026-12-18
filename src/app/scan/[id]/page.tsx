@@ -89,9 +89,26 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const setActiveTab = (tab: 'home' | 'report' | 'ppm' | 'relocate') => {
     setTabSelection({ sourceParam: tabParam || '', tab });
   };
+
   const [reportAction, setReportAction] = useState<'breakdown' | 'line-change'>('breakdown');
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [assetHistoryCount, setAssetHistoryCount] = useState<number>(0);
+
+  useEffect(() => {
+    const onNativeBack = (event: Event) => {
+      if (isHistoryModalOpen) {
+        event.preventDefault();
+        setIsHistoryModalOpen(false);
+        return;
+      }
+      if (activeTab !== initialTab) {
+        event.preventDefault();
+        setTabSelection({ sourceParam: tabParam || '', tab: initialTab });
+      }
+    };
+    window.addEventListener('geartrack-back', onNativeBack);
+    return () => window.removeEventListener('geartrack-back', onNativeBack);
+  }, [activeTab, initialTab, isHistoryModalOpen, tabParam]);
 
   // Breakdown Form
   const [faultType, setFaultType] = useState('Skipping Stitches / Looper Timing Misalignment');

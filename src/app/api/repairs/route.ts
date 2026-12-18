@@ -6,10 +6,26 @@ import { transferRepairToService } from '@/lib/services/serviceRepairService';
 import { canFollowServiceRepairs } from '@/lib/serviceRepairs';
 import { normalizeRole } from '@/lib/constants/roles';
 import { notifyBreakdownPush, notifyTicketAssignedPush, sendCompanyPushNotification } from '@/lib/services/pushNotificationService';
+import { formatMachineTypeLabel } from '@/lib/machineCatalog';
 
 export async function GET(req: Request) {
   try {
     const db = await getDatabase(req);
+    const specificId = new URL(req.url).searchParams.get('id')?.trim();
+    if (specificId) {
+      const ticket = await db
+        .collection<RepairTicket>('repair_tickets')
+        .findOne({ $or: [{ id: specificId }, { ticketId: specificId }] });
+      if (!ticket) {
+        return NextResponse.json({ success: false, error: 'Repair ticket not found' }, { status: 404 });
+      }
+      const { _id, ...cleanTicket } = ticket as unknown as Record<string, unknown>;
+      void _id;
+      return NextResponse.json({
+        success: true,
+        data: { ...cleanTicket, company: cleanTicket.company || db.companyName },
+      });
+    }
     const repairs = await db
       .collection<RepairTicket>('repair_tickets')
       .find({})
@@ -359,13 +375,35 @@ export async function PATCH(req: Request) {
       after(async () => {
         try {
           const ticket = pushTicket || await db.rawCollection('repair_tickets').findOne({ $or: [{ id }, { ticketId: id }] });
+          const resolvedMachineId = String(ticket?.machineId || machineId || '').trim();
+          const machine = resolvedMachineId
+            ? await db.rawCollection('machines').findOne({ id: resolvedMachineId })
+            : null;
+          const resolvedUnit = String(ticket?.unit || (machine as Record<string, unknown> | null)?.unit || '').trim();
+          const resolvedMachineType = formatMachineTypeLabel(
+            typeof (machine as Record<string, unknown> | null)?.type === 'string'
+              ? String((machine as Record<string, unknown>).type)
+              : undefined,
+            (typeof (machine as Record<string, unknown> | null)?.typeName === 'string'
+              ? String((machine as Record<string, unknown>).typeName)
+              : '') || ticket?.machineType
+          );
+
+          const resolvedParams = new URLSearchParams({ ticketId: String(id) });
+          if (resolvedMachineId) resolvedParams.set('machineId', resolvedMachineId);
+          if (resolvedUnit) resolvedParams.set('unit', resolvedUnit);
+          if (resolvedMachineType) resolvedParams.set('machineType', resolvedMachineType);
+
           await sendCompanyPushNotification(db, actor?.uid, {
             title: 'Repair work completed',
-            body: `${ticket?.machineId || machineId || 'Machine'} repair ${id} was completed by ${updates.attendedBy || actor?.name || 'a mechanic'}.`,
+            body: `${resolvedMachineId || 'Machine'} repair ${id} was completed by ${updates.attendedBy || actor?.name || 'a mechanic'}.`,
             data: {
               type: 'REPAIR_COMPLETED',
               ticketId: String(id),
-              url: `/${db.tenant}/dashboard/messages`,
+              machineId: resolvedMachineId,
+              unit: resolvedUnit,
+              machineType: resolvedMachineType,
+              url: `/${db.tenant}/resolved-machine?${resolvedParams.toString()}`,
             },
           });
         } catch (error) {

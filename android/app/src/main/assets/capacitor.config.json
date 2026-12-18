@@ -5,6 +5,11 @@
 	"android": {
 		"allowMixedContent": false
 	},
+	"plugins": {
+		"SystemBars": {
+			"style": "LIGHT"
+		}
+	},
 	"server": {
 		"url": "https://maintanence-zeta.vercel.app",
 		"cleartext": false,

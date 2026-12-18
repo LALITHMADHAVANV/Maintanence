@@ -82,6 +82,16 @@ export function Sidebar() {
     return () => { active = false; };
   }, [user?.uid]);
 
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const onNativeBack = (event: Event) => {
+      event.preventDefault();
+      closeMobileNav();
+    };
+    window.addEventListener('geartrack-back', onNativeBack);
+    return () => window.removeEventListener('geartrack-back', onNativeBack);
+  }, [isMobileOpen, closeMobileNav]);
+
   const handleSignOut = async () => {
     await logout();
     router.replace(`/${companySlug}/login`);
@@ -797,7 +807,7 @@ export function Sidebar() {
   return (
     <>
       {/* Mobile Top App Bar (Only visible on small screens) */}
-      <div className="lg:hidden shrink-0 bg-white text-slate-900 px-4 py-3 flex items-center justify-between border-b border-slate-200 sticky top-0 z-40">
+      <div className="lg:hidden shrink-0 bg-white text-slate-900 px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-3 flex items-center justify-between border-b border-slate-200 sticky top-0 z-40">
         <div className="flex items-center gap-2.5">
           <button
             onClick={() => setIsMobileOpen(true)}

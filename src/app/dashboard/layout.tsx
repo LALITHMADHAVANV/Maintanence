@@ -26,7 +26,7 @@ export default function DashboardLayout({
             <PageDataLoading>{children}</PageDataLoading>
           </main>
         </RouteGuard>
-        <footer className="bg-white border-t border-slate-200 text-slate-400 text-xs py-3 text-center no-print mt-auto">
+        <footer className="bg-white border-t border-slate-200 text-slate-400 text-xs pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] text-center no-print mt-auto">
           <p>GEAR TRACK • Coimbatore Unit</p>
         </footer>
       </div>
