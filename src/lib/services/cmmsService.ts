@@ -655,7 +655,7 @@ export async function createBreakdownTicket(
 export async function startRepairTicket(
   ticketId: string,
   attendedBy?: string,
-  partsUsedInputs: Array<{ partId: string; quantity: number }> = []
+  partsUsedInputs: Array<{ partId: string; quantity: number; returnType?: 'RETURNABLE' | 'SCRAP' }> = []
 ): Promise<void> {
   const currentRepairs = getLocal<RepairTicket[]>(STORAGE_KEYS.REPAIRS, []);
   const currentParts = getLocal<SparePart[]>(STORAGE_KEYS.PARTS, []);
@@ -665,11 +665,14 @@ export async function startRepairTicket(
     .filter((pu) => pu.partId && pu.quantity > 0)
     .map((pu) => {
       const part = currentParts.find((p) => p.partId === pu.partId);
+      const returnType = pu.returnType || (part?.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP');
       return {
         partId: pu.partId,
         sku: part?.sku || pu.partId,
         name: part?.name || 'Standard Spare Part',
         quantity: pu.quantity,
+        returnType,
+        storeIssueStatus: 'PENDING_ISSUE' as const,
       };
     });
 
@@ -890,11 +893,20 @@ export async function resolveRepairTicket(
     .filter((pu) => pu.partId && pu.quantity > 0)
     .map((pu) => {
       const part = currentParts.find((p) => p.partId === pu.partId);
+      const prior = (ticket.partsUsed || []).find((existing) => existing.partId === pu.partId);
       return {
         partId: pu.partId,
         sku: part?.sku || pu.partId,
         name: part?.name || 'Standard Spare Part',
         quantity: pu.quantity,
+        ...(prior?.returnType ? { returnType: prior.returnType } : {}),
+        storeIssueStatus: prior?.storeIssueStatus || ('PENDING_ISSUE' as const),
+        ...(prior?.issuedAt ? { issuedAt: prior.issuedAt } : {}),
+        ...(prior?.issuedBy ? { issuedBy: prior.issuedBy } : {}),
+        ...(prior?.oldPartReturned !== undefined ? { oldPartReturned: prior.oldPartReturned } : {}),
+        ...(prior?.receivedByPerson ? { receivedByPerson: prior.receivedByPerson } : {}),
+        ...(prior?.receiverEmpId ? { receiverEmpId: prior.receiverEmpId } : {}),
+        ...(prior?.storeRemarks ? { storeRemarks: prior.storeRemarks } : {}),
       };
     });
 
@@ -1739,5 +1751,99 @@ export async function fulfillMechanicIndent(
   } catch (err) {
     console.error('MongoDB fulfillMechanicIndent error:', err);
   }
+}
+
+export async function issueRepairSparePart(params: {
+  ticketId: string;
+  partId: string;
+  partIndex?: number;
+  quantity: number;
+  returnType: 'RETURNABLE' | 'SCRAP';
+  oldPartReturned: boolean;
+  issuedBy: string;
+  receivedByPerson?: string;
+  receiverEmpId?: string;
+  storeRemarks?: string;
+}): Promise<void> {
+  const res = await apiFetch('/api/repairs', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: params.ticketId,
+      updates: {
+        storeIssuePart: {
+          partId: params.partId,
+          partIndex: params.partIndex,
+          quantity: params.quantity,
+          returnType: params.returnType,
+          oldPartReturned: params.oldPartReturned,
+          issuedBy: params.issuedBy,
+          receivedByPerson: params.receivedByPerson,
+          receiverEmpId: params.receiverEmpId,
+          storeRemarks: params.storeRemarks,
+        },
+      },
+    }),
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => ({}));
+    throw new Error(errJson.error || 'Failed to mark repair spare as issued.');
+  }
+  const data = await res.json().catch(() => ({}));
+
+  // Deduct stock after server records issuance
+  if (params.partId && params.quantity > 0) {
+    await adjustPartStock(params.partId, -params.quantity);
+  }
+
+  const currentRepairs = getLocal<RepairTicket[]>(STORAGE_KEYS.REPAIRS, []);
+  const updatedRepairs = currentRepairs.map((t) =>
+    t.id === params.ticketId || (t as unknown as { ticketId?: string }).ticketId === params.ticketId
+      ? {
+          ...t,
+          partsUsed: Array.isArray(data.partsUsed) ? data.partsUsed : t.partsUsed,
+        }
+      : t
+  );
+  setLocal(STORAGE_KEYS.REPAIRS, updatedRepairs);
+  notifyLocal('repairs', updatedRepairs);
+}
+
+export async function updateRepairSpareReturnType(params: {
+  ticketId: string;
+  partId: string;
+  partIndex?: number;
+  returnType: 'RETURNABLE' | 'SCRAP';
+}): Promise<void> {
+  const res = await apiFetch('/api/repairs', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: params.ticketId,
+      updates: {
+        storeClassifyPart: {
+          partId: params.partId,
+          partIndex: params.partIndex,
+          returnType: params.returnType,
+        },
+      },
+    }),
+  });
+  if (!res.ok) {
+    const errJson = await res.json().catch(() => ({}));
+    throw new Error(errJson.error || 'Failed to update spare type.');
+  }
+  const data = await res.json().catch(() => ({}));
+  const currentRepairs = getLocal<RepairTicket[]>(STORAGE_KEYS.REPAIRS, []);
+  const updatedRepairs = currentRepairs.map((t) =>
+    t.id === params.ticketId || (t as unknown as { ticketId?: string }).ticketId === params.ticketId
+      ? {
+          ...t,
+          partsUsed: Array.isArray(data.partsUsed) ? data.partsUsed : t.partsUsed,
+        }
+      : t
+  );
+  setLocal(STORAGE_KEYS.REPAIRS, updatedRepairs);
+  notifyLocal('repairs', updatedRepairs);
 }
 

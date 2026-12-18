@@ -211,6 +211,88 @@ export async function PATCH(req: Request) {
     // Service transfer fields are authored only by the checked transfer operation.
     for (const key of ['serviceMechanicId', 'serviceStation', 'serviceTransferredAt', 'repairDueDate', 'serviceHandoverNote', 'serviceFollowedUpAt', 'serviceFollowedUpBy']) delete updates[key];
 
+    if (updates.storeIssuePart && typeof updates.storeIssuePart === 'object') {
+      if (normalizeRole(db.sessionUser?.role) !== 'STORE_PERSON') {
+        throw new TenantError('Only Store users can manually issue spare parts.', 403);
+      }
+      if (!existingTicket || !Array.isArray(existingTicket.partsUsed) || existingTicket.partsUsed.length === 0) {
+        return NextResponse.json({ error: 'Repair spare request not found.' }, { status: 404 });
+      }
+      const payload = updates.storeIssuePart as {
+        partId?: string;
+        partIndex?: number;
+        quantity?: number;
+        returnType?: 'RETURNABLE' | 'SCRAP';
+        oldPartReturned?: boolean;
+        issuedBy?: string;
+        receivedByPerson?: string;
+        receiverEmpId?: string;
+        storeRemarks?: string;
+      };
+      const targetIdx =
+        typeof payload.partIndex === 'number' && payload.partIndex >= 0 && payload.partIndex < existingTicket.partsUsed.length
+          ? payload.partIndex
+          : existingTicket.partsUsed.findIndex((p: RepairTicket['partsUsed'][number]) => p.partId === payload.partId);
+      if (targetIdx < 0) {
+        return NextResponse.json({ error: 'Requested spare entry not found on repair ticket.' }, { status: 404 });
+      }
+      const issuedAt = new Date().toISOString();
+      const issuedBy = payload.issuedBy?.trim() || db.sessionUser?.name || 'Store In-Charge';
+      const nextPartsUsed = existingTicket.partsUsed.map((part: RepairTicket['partsUsed'][number], idx: number) =>
+        idx === targetIdx
+          ? {
+              ...part,
+              quantity: typeof payload.quantity === 'number' && payload.quantity > 0 ? payload.quantity : part.quantity,
+              returnType: payload.returnType === 'RETURNABLE' || payload.returnType === 'SCRAP' ? payload.returnType : part.returnType,
+              storeIssueStatus: 'ISSUED' as const,
+              issuedAt,
+              issuedBy,
+              oldPartReturned: typeof payload.oldPartReturned === 'boolean' ? payload.oldPartReturned : part.oldPartReturned,
+              receivedByPerson: payload.receivedByPerson?.trim() || part.receivedByPerson,
+              receiverEmpId: payload.receiverEmpId?.trim() || part.receiverEmpId,
+              storeRemarks: payload.storeRemarks?.trim() || part.storeRemarks,
+            }
+          : part
+      );
+      await db.rawCollection('repair_tickets').updateOne(
+        { _id: existingTicket._id },
+        { $set: { partsUsed: nextPartsUsed } }
+      );
+      return NextResponse.json({ success: true, partsUsed: nextPartsUsed });
+    }
+
+    if (updates.storeClassifyPart && typeof updates.storeClassifyPart === 'object') {
+      if (normalizeRole(db.sessionUser?.role) !== 'STORE_PERSON') {
+        throw new TenantError('Only Store users can update spare return type.', 403);
+      }
+      if (!existingTicket || !Array.isArray(existingTicket.partsUsed) || existingTicket.partsUsed.length === 0) {
+        return NextResponse.json({ error: 'Repair spare request not found.' }, { status: 404 });
+      }
+      const payload = updates.storeClassifyPart as {
+        partId?: string;
+        partIndex?: number;
+        returnType?: 'RETURNABLE' | 'SCRAP';
+      };
+      if (payload.returnType !== 'RETURNABLE' && payload.returnType !== 'SCRAP') {
+        return NextResponse.json({ error: 'Return type must be RETURNABLE or SCRAP.' }, { status: 400 });
+      }
+      const targetIdx =
+        typeof payload.partIndex === 'number' && payload.partIndex >= 0 && payload.partIndex < existingTicket.partsUsed.length
+          ? payload.partIndex
+          : existingTicket.partsUsed.findIndex((p: RepairTicket['partsUsed'][number]) => p.partId === payload.partId);
+      if (targetIdx < 0) {
+        return NextResponse.json({ error: 'Requested spare entry not found on repair ticket.' }, { status: 404 });
+      }
+      const nextPartsUsed = existingTicket.partsUsed.map((part: RepairTicket['partsUsed'][number], idx: number) =>
+        idx === targetIdx ? { ...part, returnType: payload.returnType } : part
+      );
+      await db.rawCollection('repair_tickets').updateOne(
+        { _id: existingTicket._id },
+        { $set: { partsUsed: nextPartsUsed } }
+      );
+      return NextResponse.json({ success: true, partsUsed: nextPartsUsed });
+    }
+
     if (Array.isArray(updates.partsUsed) && updates.partsUsed.length) {
       if (!existingTicket?.machineId) {
         return NextResponse.json({ error: 'A saved repair with a machine is required to record spares.' }, { status: 409 });
@@ -224,6 +306,14 @@ export async function PATCH(req: Request) {
           usedByName: prior ? prior.usedByName || existingTicket.attendedBy || 'Unknown mechanic' : actor.name || actor.email,
           usedById: prior ? prior.usedById : actor.uid,
           usedAt: prior?.usedAt || (prior && existingTicket.startedAt) || recordedAt,
+          returnType: part.returnType || prior?.returnType,
+          storeIssueStatus: prior?.storeIssueStatus || part.storeIssueStatus || 'PENDING_ISSUE',
+          issuedAt: prior?.issuedAt || part.issuedAt,
+          issuedBy: prior?.issuedBy || part.issuedBy,
+          oldPartReturned: prior?.oldPartReturned ?? part.oldPartReturned,
+          receivedByPerson: prior?.receivedByPerson || part.receivedByPerson,
+          receiverEmpId: prior?.receiverEmpId || part.receiverEmpId,
+          storeRemarks: prior?.storeRemarks || part.storeRemarks,
         };
       });
     }

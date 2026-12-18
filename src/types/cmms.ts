@@ -243,6 +243,8 @@ export interface SparePart {
 export type RepairUrgency = 'CRITICAL' | 'WARNING';
 export type RepairStatus = 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
 
+export type SpareReturnType = 'RETURNABLE' | 'SCRAP';
+
 export interface RepairPartUsage {
   usedByName?: string;
   usedById?: string;
@@ -251,6 +253,14 @@ export interface RepairPartUsage {
   sku: string;
   name: string;
   quantity: number;
+  returnType?: SpareReturnType;
+  storeIssueStatus?: 'PENDING_ISSUE' | 'ISSUED';
+  issuedAt?: string;
+  issuedBy?: string;
+  oldPartReturned?: boolean;
+  receivedByPerson?: string;
+  receiverEmpId?: string;
+  storeRemarks?: string;
 }
 
 export interface RepairTicket {

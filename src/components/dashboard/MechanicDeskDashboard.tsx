@@ -247,7 +247,7 @@ export function MechanicDeskDashboard({
   // ─── Spare Parts Before Start Modal State ─────────────────────────
   const [isSpareModalOpen, setIsSpareModalOpen] = useState(false);
   const [ticketToStart, setTicketToStart] = useState<RepairTicket | null>(null);
-  const [startSpareParts, setStartSpareParts] = useState<{ partId: string; qty: number }[]>([]);
+  const [startSpareParts, setStartSpareParts] = useState<{ partId: string; qty: number; returnType: 'RETURNABLE' | 'SCRAP' }[]>([]);
   const [startShowAllSpares, setStartShowAllSpares] = useState(false);
   const [isStartingWork, setIsStartingWork] = useState(false);
 
@@ -264,13 +264,13 @@ export function MechanicDeskDashboard({
   // ─── Accept & Start Repair Ticket — opens Spare Selection first ───
   const handleStartRepair = (ticket: RepairTicket) => {
     setTicketToStart(ticket);
-    setStartSpareParts([{ partId: '', qty: 1 }]);
+    setStartSpareParts([{ partId: '', qty: 1, returnType: 'SCRAP' }]);
     setStartShowAllSpares(false);
     setIsSpareModalOpen(true);
   };
 
   const handleAddStartSpareLine = () => {
-    setStartSpareParts((prev) => [...prev, { partId: '', qty: 1 }]);
+    setStartSpareParts((prev) => [...prev, { partId: '', qty: 1, returnType: 'SCRAP' }]);
   };
 
   const handleRemoveStartSpareLine = (idx: number) => {
@@ -278,11 +278,17 @@ export function MechanicDeskDashboard({
   };
 
   const handleStartSpareChange = (idx: number, partId: string) => {
-    setStartSpareParts((prev) => prev.map((row, i) => i === idx ? { ...row, partId } : row));
+    const matchedPart = parts.find((p) => p.partId === partId);
+    const defaultType: 'RETURNABLE' | 'SCRAP' = matchedPart?.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP';
+    setStartSpareParts((prev) => prev.map((row, i) => i === idx ? { ...row, partId, returnType: defaultType } : row));
   };
 
   const handleStartSpareQtyChange = (idx: number, qty: number) => {
     setStartSpareParts((prev) => prev.map((row, i) => i === idx ? { ...row, qty: Math.max(1, qty) } : row));
+  };
+
+  const handleStartSpareReturnTypeChange = (idx: number, returnType: 'RETURNABLE' | 'SCRAP') => {
+    setStartSpareParts((prev) => prev.map((row, i) => i === idx ? { ...row, returnType } : row));
   };
 
   const handleConfirmStartWithSpares = async () => {
@@ -291,7 +297,7 @@ export function MechanicDeskDashboard({
     try {
       const validSpares = startSpareParts
         .filter((r) => r.partId && r.qty > 0)
-        .map((r) => ({ partId: r.partId, quantity: r.qty }));
+        .map((r) => ({ partId: r.partId, quantity: r.qty, returnType: r.returnType }));
 
       await startRepairTicket(ticketToStart.id, userName, validSpares);
 
@@ -303,7 +309,7 @@ export function MechanicDeskDashboard({
           })
           .filter(Boolean)
           .join(', ');
-        showToast(`⚡ Work Started! Spares reserved: ${spareNote}`, 'success');
+        showToast(`⚡ Work Started! Spare request sent to Store for manual issue: ${spareNote}`, 'success');
       } else {
         showToast(`⚡ Work Order ${ticketToStart.id} on ${ticketToStart.machineId} STARTED! No spare parts used.`, 'success');
       }
@@ -1038,36 +1044,65 @@ export function MechanicDeskDashboard({
               </div>
 
               {startSpareParts.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <select
-                    value={row.partId}
-                    onChange={(e) => handleStartSpareChange(idx, e.target.value)}
-                    className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-                  >
-                    <option value="">-- No spare part --</option>
-                    {startCompatibleSpares.map((p) => (
-                      <option key={p.partId} value={p.partId}>
-                        {p.name} ({p.sku}) — ₹{p.unitCost} · Stock: {p.stock}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={row.qty}
-                    onChange={(e) => handleStartSpareQtyChange(idx, parseInt(e.target.value) || 1)}
-                    disabled={!row.partId}
-                    className="w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-center disabled:opacity-40"
-                  />
-                  {startSpareParts.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveStartSpareLine(idx)}
-                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition cursor-pointer"
+                <div key={idx} className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={row.partId}
+                      onChange={(e) => handleStartSpareChange(idx, e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                     >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                      <option value="">-- No spare part --</option>
+                      {startCompatibleSpares.map((p) => (
+                        <option key={p.partId} value={p.partId}>
+                          {p.name} ({p.sku}) — ₹{p.unitCost} · Stock: {p.stock}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={row.qty}
+                      onChange={(e) => handleStartSpareQtyChange(idx, parseInt(e.target.value) || 1)}
+                      disabled={!row.partId}
+                      className="w-16 px-2 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-center disabled:opacity-40"
+                    />
+                    {startSpareParts.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveStartSpareLine(idx)}
+                        className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {row.partId && (
+                    <div className="flex items-center gap-2 pl-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Type:</span>
+                      <button
+                        type="button"
+                        onClick={() => handleStartSpareReturnTypeChange(idx, 'RETURNABLE')}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                          row.returnType === 'RETURNABLE'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        Returnable Spare
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStartSpareReturnTypeChange(idx, 'SCRAP')}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                          row.returnType === 'SCRAP'
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        Scrap
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

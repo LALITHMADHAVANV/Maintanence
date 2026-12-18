@@ -32,8 +32,15 @@ import {
   MapPin,
   Zap,
 } from 'lucide-react';
-import { Machine, RepairTicket, PPMSchedule, SparePart, PartRequisition, RequisitionItem } from '@/types/cmms';
-import { adjustPartStock, restockPart, createRequisition, sendAppNotification } from '@/lib/services/cmmsService';
+import { Machine, RepairTicket, PPMSchedule, SparePart, PartRequisition, RequisitionItem, SpareReturnType } from '@/types/cmms';
+import {
+  adjustPartStock,
+  restockPart,
+  createRequisition,
+  sendAppNotification,
+  issueRepairSparePart,
+  updateRepairSpareReturnType,
+} from '@/lib/services/cmmsService';
 import { FACTORY_MECHANICS_ROSTER, MechanicDuty, userToMechanicDuty } from '@/lib/constants/mechanics';
 import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
@@ -41,6 +48,7 @@ import { useAuth } from '@/context/AuthContext';
 interface StoreIssueRecord {
   id: string; // e.g. SLIP-1082 or WO-7683-SP-095
   ticketId?: string; // e.g. WO-7683
+  partIndex?: number;
   date: string; // ISO string or formatted
   mechanicId: string;
   mechanicName: string;
@@ -51,6 +59,8 @@ interface StoreIssueRecord {
   sku: string;
   quantity: number;
   unit: string;
+  returnType: SpareReturnType;
+  storeIssueStatus: 'PENDING_ISSUE' | 'ISSUED';
   oldPartReturned: boolean;
   remarks?: string;
   storekeeper: string;
@@ -106,6 +116,8 @@ export function StoreDashboard({
   const [scrapOverrides, setScrapOverrides] = useState<Record<string, boolean>>({});
   const [issueSearch, setIssueSearch] = useState('');
   const [selectedMechanicFilter, setSelectedMechanicFilter] = useState('ALL');
+  const [issueStatusFilter, setIssueStatusFilter] = useState<'ALL' | 'PENDING_ISSUE' | 'ISSUED'>('ALL');
+  const [returnTypeFilter, setReturnTypeFilter] = useState<'ALL' | SpareReturnType>('ALL');
   const [scrapReturnFilter, setScrapReturnFilter] = useState<'ALL' | 'RETURNED' | 'PENDING'>('ALL');
 
   // Load real issue records and remove only the legacy built-in demo slips.
@@ -152,57 +164,88 @@ export function StoreDashboard({
     }
   };
 
-  // Convert all spare parts used on machine repairs into store issue records
+  // Convert all spare parts selected on machine repairs into store issue queue / ledger
   const repairIssues = useMemo<StoreIssueRecord[]>(() => {
     const list: StoreIssueRecord[] = [];
     (repairs || []).forEach((r) => {
       if (!r.partsUsed || !Array.isArray(r.partsUsed) || r.partsUsed.length === 0) return;
 
       r.partsUsed.forEach((pu, idx) => {
-        const compositeId = `${r.id}-${pu.partId || pu.sku || idx}`;
-        const defaultReturned = r.status === 'COMPLETED';
-        const isReturned = scrapOverrides[compositeId] !== undefined ? scrapOverrides[compositeId] : defaultReturned;
+        const compositeId = `${r.id}-${pu.partId || pu.sku || idx}-${idx}`;
+        const legacyCompositeId = `${r.id}-${pu.partId || pu.sku || idx}`;
+        const matchedPart = parts.find((p) => p.partId === pu.partId || p.sku === pu.sku);
+        const returnType: SpareReturnType = pu.returnType || (matchedPart?.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP');
+        const storeIssueStatus: 'PENDING_ISSUE' | 'ISSUED' =
+          pu.storeIssueStatus === 'ISSUED'
+            ? 'ISSUED'
+            : pu.storeIssueStatus === 'PENDING_ISSUE'
+              ? 'PENDING_ISSUE'
+              : r.status === 'COMPLETED'
+                ? 'ISSUED'
+                : 'PENDING_ISSUE';
+        const overrideVal =
+          scrapOverrides[compositeId] !== undefined
+            ? scrapOverrides[compositeId]
+            : scrapOverrides[legacyCompositeId];
+        const defaultReturned = storeIssueStatus === 'ISSUED' && (pu.oldPartReturned ?? r.status === 'COMPLETED');
+        const isReturned = overrideVal !== undefined ? overrideVal : (pu.oldPartReturned ?? defaultReturned);
         const mechName = pu.usedByName || r.attendedBy || 'Unknown mechanic';
 
         list.push({
           id: compositeId,
           ticketId: r.id,
-          date: pu.usedAt || r.startedAt || r.completedAt || r.resolvedAt || r.reportedAt || new Date().toISOString(),
+          partIndex: idx,
+          date: pu.issuedAt || pu.usedAt || r.startedAt || r.completedAt || r.resolvedAt || r.reportedAt || new Date().toISOString(),
           mechanicId: pu.usedById || mechName,
           mechanicName: mechName,
           targetLine: r.line || 'Sewing Floor',
           targetMachineId: r.machineId,
           partId: pu.partId,
-          partName: pu.name || 'Spare Part',
-          sku: pu.sku || pu.partId,
+          partName: pu.name || matchedPart?.name || 'Spare Part',
+          sku: pu.sku || matchedPart?.sku || pu.partId,
           quantity: pu.quantity || 1,
-          unit: 'pcs',
+          unit: matchedPart?.unit || 'pcs',
+          returnType,
+          storeIssueStatus,
           oldPartReturned: isReturned,
-          remarks: r.actionTaken
-            ? `Repair Action: ${r.actionTaken}`
-            : r.faultCategory
-            ? `Breakdown: ${r.faultCategory}`
-            : 'Machine repair part withdrawal',
-          storekeeper: 'Floor Repair Dispatch',
-          receivedByPerson: mechName,
+          remarks:
+            pu.storeRemarks ||
+            (r.actionTaken
+              ? `Repair Action: ${r.actionTaken}`
+              : r.faultCategory
+              ? `Breakdown: ${r.faultCategory}`
+              : 'Mechanic selected spare before start'),
+          storekeeper: storeIssueStatus === 'ISSUED' ? (pu.issuedBy || 'Store In-Charge') : 'Awaiting Store Issue',
+          receivedByPerson: pu.receivedByPerson || (storeIssueStatus === 'ISSUED' ? mechName : undefined),
+          receiverEmpId: pu.receiverEmpId,
           source: 'REPAIR_WORK_ORDER',
           status: r.status,
         });
       });
     });
     return list;
-  }, [repairs, scrapOverrides]);
+  }, [repairs, parts, scrapOverrides]);
 
-  // Unified issues list combining both mechanic repair tickets and manual counter slips
+  // Unified issues list combining both mechanic repair requests and manual counter slips
   const allIssues = useMemo<StoreIssueRecord[]>(() => {
-    const manual = issueRecords.map((ir) => ({
-      ...ir,
-      source: 'COUNTER_CHIT' as const,
-      oldPartReturned: scrapOverrides[ir.id] !== undefined ? scrapOverrides[ir.id] : ir.oldPartReturned,
-    }));
+    const manual = issueRecords.map((ir) => {
+      const matchedPart = parts.find((p) => p.partId === ir.partId || p.sku === ir.sku);
+      return {
+        ...ir,
+        source: 'COUNTER_CHIT' as const,
+        returnType: ir.returnType || (matchedPart?.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP'),
+        storeIssueStatus: ir.storeIssueStatus || ('ISSUED' as const),
+        oldPartReturned: scrapOverrides[ir.id] !== undefined ? scrapOverrides[ir.id] : ir.oldPartReturned,
+      };
+    });
     const combined = [...repairIssues, ...manual];
-    return combined.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [repairIssues, issueRecords, scrapOverrides]);
+    return combined.sort((a, b) => {
+      if (a.storeIssueStatus !== b.storeIssueStatus) {
+        return a.storeIssueStatus === 'PENDING_ISSUE' ? -1 : 1;
+      }
+      return new Date(b.date).getTime() - new Date(a.date).getTime();
+    });
+  }, [repairIssues, issueRecords, parts, scrapOverrides]);
 
   // Toggle Scrap Return status (works for both repair parts and counter chits)
   const handleToggleScrapReturn = (id: string) => {
@@ -367,16 +410,88 @@ export function StoreDashboard({
   const activeStaffRoster = registeredStaff.length > 0 ? registeredStaff : FACTORY_MECHANICS_ROSTER;
 
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
+  const [issuingRepairEntry, setIssuingRepairEntry] = useState<StoreIssueRecord | null>(null);
   const [issueMechanicId, setIssueMechanicId] = useState('');
   const [issuePartId, setIssuePartId] = useState('');
   const [issueQty, setIssueQty] = useState(1);
   const [issueLine, setIssueLine] = useState('Line 01');
   const [issueMachineId, setIssueMachineId] = useState('');
+  const [issueReturnType, setIssueReturnType] = useState<SpareReturnType>('SCRAP');
+  const [issueModalPartFilter, setIssueModalPartFilter] = useState<'ALL' | SpareReturnType>('ALL');
   const [issueOldReturned, setIssueOldReturned] = useState(true);
   const [issueRemarks, setIssueRemarks] = useState('');
   const [receivedByPerson, setReceivedByPerson] = useState('');
   const [receiverEmpId, setReceiverEmpId] = useState('');
   const [receiverPhone, setReceiverPhone] = useState('');
+
+  // Filter parts shown in Issue modal when store person filters Returnable Spare / Scrap before issuing
+  const modalFilteredParts = useMemo(() => {
+    if (issueModalPartFilter === 'ALL') return parts;
+    return parts.filter((p) => {
+      const type: SpareReturnType = p.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP';
+      return type === issueModalPartFilter;
+    });
+  }, [parts, issueModalPartFilter]);
+
+  const handleOpenManualIssueModal = () => {
+    setIssuingRepairEntry(null);
+    setIssueModalPartFilter('ALL');
+    const firstPart = parts[0];
+    if (firstPart) {
+      setIssuePartId(firstPart.partId);
+      setIssueReturnType(firstPart.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP');
+    }
+    setIssueQty(1);
+    setIssueMachineId('');
+    setIssueOldReturned(true);
+    setIssueRemarks('');
+    setIsIssueModalOpen(true);
+  };
+
+  const handleOpenIssueFromRequest = (record: StoreIssueRecord) => {
+    setIssuingRepairEntry(record);
+    setIssueModalPartFilter('ALL');
+    const matchedStaff = activeStaffRoster.find(
+      (m) =>
+        m.id.toLowerCase() === (record.mechanicId || '').toLowerCase() ||
+        m.name.toLowerCase() === (record.mechanicName || '').toLowerCase()
+    );
+    if (matchedStaff) {
+      setIssueMechanicId(matchedStaff.id);
+      setReceivedByPerson(matchedStaff.name);
+      setReceiverEmpId(matchedStaff.id);
+    } else {
+      setReceivedByPerson(record.mechanicName || 'Mechanic');
+      setReceiverEmpId(record.mechanicId || 'MEC');
+    }
+    setIssuePartId(record.partId);
+    setIssueQty(record.quantity || 1);
+    setIssueLine(record.targetLine || 'Line 01');
+    setIssueMachineId(record.targetMachineId || '');
+    setIssueReturnType(record.returnType || 'SCRAP');
+    setIssueOldReturned(record.returnType === 'RETURNABLE' ? true : record.oldPartReturned);
+    setIssueRemarks(record.remarks || `Manual store issue for ${record.ticketId || 'repair'}`);
+    setIsIssueModalOpen(true);
+  };
+
+  const handleInlineReturnTypeChange = async (record: StoreIssueRecord, nextType: SpareReturnType) => {
+    if (!record.ticketId) return;
+    try {
+      await updateRepairSpareReturnType({
+        ticketId: record.ticketId,
+        partId: record.partId,
+        partIndex: record.partIndex,
+        returnType: nextType,
+      });
+      showToast(
+        `Updated ${record.partName} to ${nextType === 'RETURNABLE' ? 'Returnable Spare' : 'Scrap'}`,
+        'info'
+      );
+      onRefresh();
+    } catch {
+      showToast('Failed to update spare type', 'error');
+    }
+  };
 
   // Default to first staff member when roster loads
   useEffect(() => {
@@ -425,9 +540,6 @@ export function StoreDashboard({
     }
 
     try {
-      // Deduct stock in database / service
-      await adjustPartStock(selectedPartForIssue.partId, -issueQty);
-
       const targetMech =
         activeStaffRoster.find((m) => m.id === issueMechanicId) ||
         activeStaffRoster[0] || {
@@ -438,6 +550,57 @@ export function StoreDashboard({
 
       const actualReceiver = receivedByPerson.trim() || targetMech.name;
       const actualEmpId = receiverEmpId.trim() || targetMech.id;
+      const storePersonName = user?.name ? `${user.name} (Store In-Charge)` : 'Store In-Charge';
+
+      if (issuingRepairEntry && issuingRepairEntry.ticketId) {
+        await issueRepairSparePart({
+          ticketId: issuingRepairEntry.ticketId,
+          partId: selectedPartForIssue.partId,
+          partIndex: issuingRepairEntry.partIndex,
+          quantity: issueQty,
+          returnType: issueReturnType,
+          oldPartReturned: issueOldReturned,
+          issuedBy: storePersonName,
+          receivedByPerson: actualReceiver,
+          receiverEmpId: actualEmpId,
+          storeRemarks: issueRemarks.trim() || undefined,
+        });
+
+        sendAppNotification({
+          type: 'SPARE_ISSUE_RECEIPT',
+          title: `Spare Parts Issued — ${selectedPartForIssue.name}`,
+          message: `${issueQty} ${selectedPartForIssue.unit} (${issueReturnType === 'RETURNABLE' ? 'Returnable Spare' : 'Scrap'}) issued by Store to ${actualReceiver} for ${issuingRepairEntry.ticketId}${issueMachineId ? ` • Machine ${issueMachineId}` : ''}.`,
+          targetRole: 'MECHANIC',
+          targetUserId: issuingRepairEntry.mechanicName || targetMech.name,
+          senderName: user?.name || 'Store In-Charge',
+          meta: {
+            ticketId: issuingRepairEntry.ticketId,
+            partId: selectedPartForIssue.partId,
+            partName: selectedPartForIssue.name,
+            quantity: issueQty,
+            unit: selectedPartForIssue.unit,
+            returnType: issueReturnType,
+            receivedByPerson: actualReceiver,
+            receiverEmpId: actualEmpId,
+          },
+        });
+
+        showToast(
+          `Issued ${issueQty} ${selectedPartForIssue.unit} of ${selectedPartForIssue.name} (${issueReturnType === 'RETURNABLE' ? 'Returnable Spare' : 'Scrap'}) for ${issuingRepairEntry.ticketId}!`,
+          'success'
+        );
+
+        setIssuingRepairEntry(null);
+        setIsIssueModalOpen(false);
+        setIssueQty(1);
+        setIssueRemarks('');
+        setIssueMachineId('');
+        onRefresh();
+        return;
+      }
+
+      // Deduct stock in database / service for manual counter slip
+      await adjustPartStock(selectedPartForIssue.partId, -issueQty);
 
       const newRecord: StoreIssueRecord = {
         id: `SLIP-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -451,9 +614,11 @@ export function StoreDashboard({
         sku: selectedPartForIssue.sku,
         quantity: issueQty,
         unit: selectedPartForIssue.unit,
+        returnType: issueReturnType,
+        storeIssueStatus: 'ISSUED',
         oldPartReturned: issueOldReturned,
         remarks: issueRemarks.trim() || undefined,
-        storekeeper: user?.name ? `${user.name} (Store In-Charge)` : 'Store In-Charge',
+        storekeeper: storePersonName,
         receivedByPerson: actualReceiver,
         receiverEmpId: actualEmpId,
         receiverPhone: receiverPhone.trim() || undefined,
@@ -668,6 +833,8 @@ export function StoreDashboard({
         const mIdLower = (r.mechanicId || '').toLowerCase();
         if (!mNameLower.includes(filterLower) && !mIdLower.includes(filterLower)) return false;
       }
+      if (issueStatusFilter !== 'ALL' && r.storeIssueStatus !== issueStatusFilter) return false;
+      if (returnTypeFilter !== 'ALL' && r.returnType !== returnTypeFilter) return false;
       if (scrapReturnFilter === 'RETURNED' && !r.oldPartReturned) return false;
       if (scrapReturnFilter === 'PENDING' && r.oldPartReturned) return false;
 
@@ -684,7 +851,7 @@ export function StoreDashboard({
       }
       return true;
     });
-  }, [allIssues, selectedMechanicFilter, scrapReturnFilter, issueSearch]);
+  }, [allIssues, selectedMechanicFilter, issueStatusFilter, returnTypeFilter, scrapReturnFilter, issueSearch]);
 
   // Filtered Stock Balance (Report 2)
   const filteredStock = useMemo(() => {
@@ -725,8 +892,16 @@ export function StoreDashboard({
     return parts.filter((p) => (p.stock || 0) <= (p.minStock || 0)).length;
   }, [parts]);
 
+  const pendingIssueCount = useMemo(() => {
+    return allIssues.filter((r) => r.storeIssueStatus === 'PENDING_ISSUE').length;
+  }, [allIssues]);
+
+  const issuedCount = useMemo(() => {
+    return allIssues.filter((r) => r.storeIssueStatus === 'ISSUED').length;
+  }, [allIssues]);
+
   const pendingScrapReturnsCount = useMemo(() => {
-    return allIssues.filter((r) => !r.oldPartReturned).length;
+    return allIssues.filter((r) => r.storeIssueStatus === 'ISSUED' && !r.oldPartReturned).length;
   }, [allIssues]);
 
   // ─── 5. CSV EXPORT HELPERS ───────────────────────────────────────
@@ -746,6 +921,8 @@ export function StoreDashboard({
       'SKU',
       'Qty Issued',
       'Unit',
+      'Spare Type',
+      'Store Issue Status',
       'Old Scrap Returned',
       'Remarks',
       'Storekeeper',
@@ -761,6 +938,8 @@ export function StoreDashboard({
       `"${r.sku}"`,
       r.quantity,
       `"${r.unit}"`,
+      r.returnType === 'RETURNABLE' ? 'Returnable Spare' : 'Scrap',
+      r.storeIssueStatus === 'PENDING_ISSUE' ? 'Pending Manual Issue' : 'Issued',
       r.oldPartReturned ? 'YES - RETURNED' : 'NO - PENDING',
       `"${(r.remarks || '').replace(/"/g, '""')}"`,
       `"${r.storekeeper}"`,
@@ -850,7 +1029,7 @@ export function StoreDashboard({
         {/* TOP QUICK ACTION BUTTONS */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
-            onClick={() => setIsIssueModalOpen(true)}
+            onClick={handleOpenManualIssueModal}
             className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs cursor-pointer"
             title="Fast issue spare parts to a factory mechanic with chit generation"
           >
@@ -885,9 +1064,13 @@ export function StoreDashboard({
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Parts Issued</span>
             <Wrench className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-slate-900">{allIssues.length}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">
-            {repairIssues.length > 0 ? `${repairIssues.length} via repairs • ${issueRecords.length} counter slips` : 'Total recorded chits'}
+          <div className="text-2xl font-black text-slate-900">{issuedCount}</div>
+          <div className="text-[11px] mt-0.5">
+            {pendingIssueCount > 0 ? (
+              <span className="text-amber-700 font-bold">{pendingIssueCount} awaiting manual issue</span>
+            ) : (
+              <span className="text-slate-500">{issueRecords.length} counter slips</span>
+            )}
           </div>
         </div>
 
@@ -942,7 +1125,7 @@ export function StoreDashboard({
 
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setIsIssueModalOpen(true)}
+              onClick={handleOpenManualIssueModal}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-2xs transition cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -975,6 +1158,28 @@ export function StoreDashboard({
 
           <div className="flex flex-wrap items-center gap-2">
             <select
+              aria-label="Filter by issue status"
+              value={issueStatusFilter}
+              onChange={(e) => setIssueStatusFilter(e.target.value as 'ALL' | 'PENDING_ISSUE' | 'ISSUED')}
+              className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 font-semibold cursor-pointer"
+            >
+              <option value="ALL">All Statuses ({allIssues.length})</option>
+              <option value="PENDING_ISSUE">Pending Manual Issue ({pendingIssueCount})</option>
+              <option value="ISSUED">Issued ({issuedCount})</option>
+            </select>
+
+            <select
+              aria-label="Filter by returnable spare or scrap"
+              value={returnTypeFilter}
+              onChange={(e) => setReturnTypeFilter(e.target.value as 'ALL' | SpareReturnType)}
+              className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 font-semibold cursor-pointer"
+            >
+              <option value="ALL">All Spare Types (Returnable / Scrap)</option>
+              <option value="RETURNABLE">Returnable Spare</option>
+              <option value="SCRAP">Scrap</option>
+            </select>
+
+            <select
               value={selectedMechanicFilter}
               onChange={(e) => setSelectedMechanicFilter(e.target.value)}
               className="text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 font-medium cursor-pointer"
@@ -1000,7 +1205,7 @@ export function StoreDashboard({
         </div>
 
         {/* Table 1: Spreadsheet Ledger */}
-        <div className="border border-slate-300 rounded-xl overflow-hidden shadow-2xs">
+        <div className="border border-slate-300 rounded-xl overflow-x-auto shadow-2xs">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] tracking-wider border-b border-slate-300 select-none">
               <tr>
@@ -1009,8 +1214,9 @@ export function StoreDashboard({
                 <th className="py-2.5 px-3 border-r border-slate-300 font-mono whitespace-nowrap">Chit / Slip #</th>
                 <th className="py-2.5 px-3 border-r border-slate-300 whitespace-nowrap min-w-[130px]">Mechanic Name</th>
                 <th className="py-2.5 px-3 border-r border-slate-300 whitespace-nowrap">Machine / Line</th>
-                <th className="py-2.5 px-3 border-r border-slate-300 min-w-[180px]">Spare Part Given &amp; SKU</th>
+                <th className="py-2.5 px-3 border-r border-slate-300 min-w-[180px]">Spare Part &amp; SKU</th>
                 <th className="py-2.5 px-3 border-r border-slate-300 text-center whitespace-nowrap">Qty</th>
+                <th className="py-2.5 px-3 border-r border-slate-300 text-center whitespace-nowrap">Spare Type</th>
                 <th className="py-2.5 px-3 border-r border-slate-300 text-center whitespace-nowrap">1:1 Scrap Return</th>
                 <th className="py-2.5 px-3 border-r border-slate-300 min-w-[150px]">Store Remarks</th>
                 <th className="py-2.5 px-3 text-center whitespace-nowrap">Action</th>
@@ -1019,15 +1225,16 @@ export function StoreDashboard({
             <tbody className="divide-y divide-slate-200 bg-white font-medium">
               {filteredIssues.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-8 text-center text-slate-400">
+                  <td colSpan={11} className="py-8 text-center text-slate-400">
                     No mechanic parts issue records found matching your filter.
                   </td>
                 </tr>
               ) : (
                 filteredIssues.map((r, idx) => {
                   const d = new Date(r.date);
+                  const isPendingIssue = r.storeIssueStatus === 'PENDING_ISSUE';
                   return (
-                    <tr key={r.id} className="hover:bg-blue-50/60 even:bg-slate-50/40 transition">
+                    <tr key={r.id} className={`hover:bg-blue-50/60 transition ${isPendingIssue ? 'bg-amber-50/40' : 'even:bg-slate-50/40'}`}>
                       <td className="py-2 px-3 text-center border-r border-slate-200 text-slate-400 font-mono text-[11px]">
                         {idx + 1}
                       </td>
@@ -1041,13 +1248,13 @@ export function StoreDashboard({
                           <span className={r.source === 'REPAIR_WORK_ORDER' ? 'text-indigo-700 font-black' : 'text-emerald-700'}>
                             {r.ticketId || r.id}
                           </span>
-                          {r.source === 'REPAIR_WORK_ORDER' ? (
-                            <span className={`text-[9px] px-1.5 py-0.2 rounded font-extrabold uppercase border ${
-                              r.status === 'IN_PROGRESS'
-                                ? 'bg-amber-50 text-amber-700 border-amber-200 animate-pulse'
-                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                            }`}>
-                              {r.status === 'IN_PROGRESS' ? 'In Progress' : 'Work Order'}
+                          {isPendingIssue ? (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded font-extrabold uppercase bg-amber-100 text-amber-800 border border-amber-300">
+                              Pending Manual Issue
+                            </span>
+                          ) : r.source === 'REPAIR_WORK_ORDER' ? (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Issued (WO)
                             </span>
                           ) : (
                             <span className="text-[9px] px-1.5 py-0.2 rounded font-extrabold uppercase bg-slate-100 text-slate-600 border border-slate-200">
@@ -1085,7 +1292,38 @@ export function StoreDashboard({
                         {r.quantity} {r.unit}
                       </td>
                       <td className="py-2 px-3 border-r border-slate-200 text-center whitespace-nowrap">
-                        {r.oldPartReturned ? (
+                        {isPendingIssue && r.ticketId ? (
+                          <select
+                            aria-label={`Select spare type for ${r.partName}`}
+                            value={r.returnType}
+                            onChange={(e) => handleInlineReturnTypeChange(r, e.target.value as SpareReturnType)}
+                            className={`text-[10px] font-bold rounded-lg px-2 py-1 border cursor-pointer outline-none ${
+                              r.returnType === 'RETURNABLE'
+                                ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            <option value="RETURNABLE">Returnable Spare</option>
+                            <option value="SCRAP">Scrap</option>
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              r.returnType === 'RETURNABLE'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {r.returnType === 'RETURNABLE' ? 'Returnable Spare' : 'Scrap'}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 border-r border-slate-200 text-center whitespace-nowrap">
+                        {isPendingIssue ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            Awaiting Issue
+                          </span>
+                        ) : r.oldPartReturned ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                             <span>Returned</span>
@@ -1101,13 +1339,26 @@ export function StoreDashboard({
                         {r.remarks || 'Standard maintenance issuance.'}
                       </td>
                       <td className="py-2 px-3 text-center whitespace-nowrap">
-                        <button
-                          onClick={() => handleToggleScrapReturn(r.id)}
-                          className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded transition cursor-pointer"
-                          title="Toggle Old Scrap Returned Status"
-                        >
-                          {r.oldPartReturned ? 'Mark Pending' : 'Mark Returned'}
-                        </button>
+                        {isPendingIssue ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenIssueFromRequest(r)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-2xs transition cursor-pointer"
+                            title="Manually verify, deduct crib stock, and issue spare part"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Issue</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleScrapReturn(r.id)}
+                            className="text-[10px] font-bold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded transition cursor-pointer"
+                            title="Toggle Old Scrap Returned Status"
+                          >
+                            {r.oldPartReturned ? 'Mark Pending' : 'Mark Returned'}
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1116,8 +1367,8 @@ export function StoreDashboard({
             </tbody>
             <tfoot className="bg-slate-50 font-bold border-t border-slate-300 text-xs text-slate-700">
               <tr>
-                <td colSpan={6} className="py-2 px-3">
-                  Showing {filteredIssues.length} mechanic part issue transactions ({repairIssues.length} from machine repairs)
+                <td colSpan={7} className="py-2 px-3">
+                  Showing {filteredIssues.length} spare transactions ({pendingIssueCount} pending manual issue • {issuedCount} issued)
                 </td>
                 <td colSpan={4} className="py-2 px-3 text-right text-slate-500 font-normal">
                   Pending scrap returns: <strong className="text-rose-700 font-bold">{pendingScrapReturnsCount}</strong> items
@@ -1340,7 +1591,7 @@ export function StoreDashboard({
       {/* ─── MODAL A: ISSUE PART TO MECHANIC ──────────────────────── */}
       {isIssueModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
@@ -1348,16 +1599,23 @@ export function StoreDashboard({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Issue Spare Part to Mechanic
+                    {issuingRepairEntry
+                      ? `Manual Store Issue (${issuingRepairEntry.ticketId})`
+                      : 'Issue Spare Part to Mechanic'}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Hand over replacement part and log Chit / Gate Pass
+                    {issuingRepairEntry
+                      ? 'Confirm returnable spare / scrap classification, deduct stock, and issue to mechanic'
+                      : 'Hand over replacement part and log Chit / Gate Pass'}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setIsIssueModalOpen(false)}
+                onClick={() => {
+                  setIsIssueModalOpen(false);
+                  setIssuingRepairEntry(null);
+                }}
                 className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1444,17 +1702,59 @@ export function StoreDashboard({
                 </p>
               </div>
 
-              {/* Spare Part Selection */}
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-                  Spare Part Required
-                </label>
+              {/* Spare Part Selection with Returnable Spare / Scrap filter before issue */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-semibold text-slate-600 uppercase">
+                    Spare Part Required
+                  </label>
+                  {!issuingRepairEntry && (
+                    <div className="flex items-center gap-1">
+                      {(['ALL', 'RETURNABLE', 'SCRAP'] as const).map((filterVal) => (
+                        <button
+                          key={filterVal}
+                          type="button"
+                          onClick={() => {
+                            setIssueModalPartFilter(filterVal);
+                            const nextList =
+                              filterVal === 'ALL'
+                                ? parts
+                                : parts.filter(
+                                    (p) => (p.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP') === filterVal
+                                  );
+                            if (nextList.length > 0 && !nextList.some((p) => p.partId === issuePartId)) {
+                              setIssuePartId(nextList[0].partId);
+                            }
+                            if (filterVal !== 'ALL') {
+                              setIssueReturnType(filterVal);
+                            }
+                          }}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition cursor-pointer ${
+                            issueModalPartFilter === filterVal
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {filterVal === 'ALL' ? 'All' : filterVal === 'RETURNABLE' ? 'Returnable Spare' : 'Scrap'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
                 <select
                   value={issuePartId}
-                  onChange={(e) => setIssuePartId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                  disabled={Boolean(issuingRepairEntry)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setIssuePartId(nextId);
+                    const picked = parts.find((p) => p.partId === nextId);
+                    if (picked) {
+                      setIssueReturnType(picked.oldPartReturnRequired ? 'RETURNABLE' : 'SCRAP');
+                    }
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-500 cursor-pointer disabled:opacity-75"
                 >
-                  {parts.map((p) => (
+                  {(issuingRepairEntry ? parts : modalFilteredParts).map((p) => (
                     <option key={p.partId} value={p.partId}>
                       {p.name} (Stock: {p.stock} {p.unit}) - {p.shelfLocation || 'Tool Crib'}
                     </option>
@@ -1519,6 +1819,37 @@ export function StoreDashboard({
                 />
               </div>
 
+              {/* Classification Before Issue: Returnable Spare vs Scrap */}
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold text-slate-600 uppercase">
+                  Spare Classification (Before Issue)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIssueReturnType('RETURNABLE')}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      issueReturnType === 'RETURNABLE'
+                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Returnable Spare
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIssueReturnType('SCRAP')}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      issueReturnType === 'SCRAP'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Scrap
+                  </button>
+                </div>
+              </div>
+
               {/* 1:1 Scrap Return Checkbox */}
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5">
                 <input
@@ -1551,7 +1882,10 @@ export function StoreDashboard({
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setIsIssueModalOpen(false)}
+                  onClick={() => {
+                    setIsIssueModalOpen(false);
+                    setIssuingRepairEntry(null);
+                  }}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
                 >
                   Cancel
