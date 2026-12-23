@@ -29,7 +29,7 @@ import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
 import { AssetHistoryModal } from '@/components/scan/AssetHistoryModal';
 import { formatAssetLocation } from '@/lib/formatters';
-import { FACTORY_UNITS, matchesUnit } from '@/lib/constants/units';
+import { getFactoryUnitsForCompany, matchesUnit } from '@/lib/constants/units';
 import { canonicalCompanySlug } from '@/lib/companyIdentity';
 import { isTechnicalRole } from '@/lib/constants/roles';
 import { LoadingWaveMark, PageLoadingIndicator } from '@/components/layout/PageLoadingIndicator';
@@ -226,7 +226,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
         setPendingUnitRelocation(data.pendingUnitRelocation || null);
         setTargetLine(data.data.currentLine);
         const sourceUnit = data.data.unit || 'UNIT - 1';
-        const destinationUnit = FACTORY_UNITS.find((unit) =>
+        const destinationUnit = getFactoryUnitsForCompany(companySlug).find((unit) =>
           unit.id !== 'All Units' && !matchesUnit(sourceUnit, unit.id)
         );
         setTargetUnit(destinationUnit?.id || '');
@@ -1014,7 +1014,7 @@ function ScanContent({ companySlug }: { companySlug: string }) {
                       className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
                     >
                       <option value="" disabled>Select a destination unit</option>
-                      {FACTORY_UNITS
+                      {getFactoryUnitsForCompany(companySlug)
                         .filter((unit) => unit.id !== 'All Units' && !matchesUnit(machine.unit || 'UNIT - 1', unit.id))
                         .map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
                     </select>

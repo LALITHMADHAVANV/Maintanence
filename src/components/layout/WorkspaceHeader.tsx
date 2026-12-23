@@ -198,14 +198,14 @@ export function WorkspaceHeader() {
   const [configuredUnits, setConfiguredUnits] = useState<string[]>([]);
   useEffect(() => subscribeMachines(data => {
     setMachines(data);
-    setConfiguredUnits(getFactoryUnitsFromSettings().map(unit => unit.code));
+    setConfiguredUnits(getFactoryUnitsFromSettings(user?.companySlug).map(unit => unit.code));
   }), [user?.companySlug]);
   const canSwitchUnits = isUserAdmin(user?.role) || hasAllUnitsAccess(user?.unit);
   const unitOptions = [...new Map([...configuredUnits, ...machines.map(machine => machine.unit), selectedUnit]
     .filter((unit): unit is string => Boolean(unit) && !hasAllUnitsAccess(unit))
     .map(unit => [normalizeUnit(unit), unit])).values()];
   const companySlug = user?.companySlug || 'sahana';
-  const companyName = user?.company || (companySlug === 'texplus' ? 'Texplus' : 'Sahana');
+  const companyName = user?.company || (companySlug === 'esstee' ? 'Esstee' : companySlug === 'texplus' ? 'Texplus' : 'Sahana');
 
   const section = pathname.split('/').filter(Boolean).pop() || 'dashboard';
   const title = titles[section] || section.replace(/-/g, ' ');

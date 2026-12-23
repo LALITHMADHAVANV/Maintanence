@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import type { Machine, RepairTicket, PPMSchedule, SparePart, PartRequisition } from '@/types/cmms';
 import { WidgetDrilldownDrawer, DrillDownType, DrillDownMeta } from './WidgetDrilldownDrawer';
+import { ExecutiveBreakdownModal, ExecutiveBreakdownMode } from './ExecutiveCategoryBreakdownView';
 import { LineAvailabilityWidget } from './LineAvailabilityWidget';
 import { MaintenanceMilestonesAndTasks } from './MaintenanceMilestonesAndTasks';
 import { SupervisorFloorWorkspace } from './SupervisorFloorWorkspace';
@@ -156,6 +157,7 @@ export function PlantOperationsDashboard({
   const companySlug = (user?.companySlug || 'sahana').toLowerCase();
   const [inspectedMachineId, setInspectedMachineId] = useState<string | null>(null);
   const inspectedMachine = machines.find((machine) => machine.id === inspectedMachineId);
+  const [breakdownModalMode, setBreakdownModalMode] = useState<ExecutiveBreakdownMode | null>(null);
 
   const handleQuickCompletePPM = async (ppmId: string, machineId: string) => {
     try {
@@ -697,9 +699,9 @@ export function PlantOperationsDashboard({
       <div className="overview-metrics compact-overview-metrics grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-3.5">
         {/* Open Work Orders */}
         <div
-          onClick={() => openDrillDown('open_tickets', 'Open Maintenance Tickets & Work Orders')}
+          onClick={() => setBreakdownModalMode('open_tickets')}
           className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-indigo-400 hover:shadow-sm transition cursor-pointer group"
-          title="Click to view all open tickets in slide-over drawer"
+          title="Click to view open tickets table"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-indigo-600 transition">Open Tickets</span>
@@ -717,9 +719,9 @@ export function PlantOperationsDashboard({
 
         {/* On Schedule (PPM + Assigned) */}
         <div
-          onClick={() => openDrillDown('completed_tasks', 'Completed Maintenance Tasks (PPM Routines)', { filterDefault: 'ppm' })}
+          onClick={() => setBreakdownModalMode('on_schedule')}
           className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-emerald-400 hover:shadow-sm transition cursor-pointer group"
-          title="Click to view completed PPM tasks in detailed pop up"
+          title="Click to view on-schedule PPM tasks table"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-emerald-600 transition">On Schedule</span>
@@ -735,9 +737,9 @@ export function PlantOperationsDashboard({
 
         {/* At Risk (Tickets > 2h) */}
         <div
-          onClick={() => openDrillDown('at_risk', 'At Risk Tickets (>2h MTTR)')}
+          onClick={() => setBreakdownModalMode('at_risk')}
           className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-amber-400 hover:shadow-sm transition cursor-pointer group"
-          title="Click to view At Risk tickets drill-down"
+          title="Click to view At Risk tickets table"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-amber-600 transition">At Risk</span>
@@ -753,9 +755,9 @@ export function PlantOperationsDashboard({
 
         {/* Overdue (PPM Overdue + Tickets > 4h) */}
         <div
-          onClick={() => openDrillDown('overdue', 'Overdue Work Orders & PPM Tasks')}
+          onClick={() => setBreakdownModalMode('overdue')}
           className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-rose-400 hover:shadow-sm transition cursor-pointer group"
-          title="Click to view Overdue items drill-down"
+          title="Click to view Overdue items table"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-rose-600 transition">Overdue</span>
@@ -771,9 +773,9 @@ export function PlantOperationsDashboard({
 
         {/* Resolved Today / Total Resolved */}
         <div
-          onClick={() => openDrillDown('completed_tasks', 'Completed Breakdown & Repair Work Orders', { filterDefault: 'repairs' })}
+          onClick={() => setBreakdownModalMode('resolved')}
           className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-teal-400 hover:shadow-sm transition cursor-pointer group"
-          title="Click to view completed repair tasks in detailed pop up"
+          title="Click to view resolved tickets table"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-teal-600 transition">Resolved</span>
@@ -789,9 +791,9 @@ export function PlantOperationsDashboard({
 
         {/* Total Assets */}
         <div
-          onClick={() => openDrillDown('total_assets', 'Plant Equipment & Asset Registry')}
+          onClick={() => setBreakdownModalMode('asset_cost')}
           className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-indigo-400 hover:shadow-sm transition cursor-pointer group"
-          title="Click to view Asset Registry drill-down"
+          title="Click to view Asset Registry table"
         >
           <div className="flex items-center justify-between text-slate-500 mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider group-hover:text-indigo-600 transition">Total Assets</span>
@@ -1396,6 +1398,15 @@ export function PlantOperationsDashboard({
         meta={drillDownState.meta}
         machines={machines}
         repairs={repairs}
+        ppmSchedules={ppmSchedules}
+        parts={parts}
+        requisitions={requisitions}
+      />
+      <ExecutiveBreakdownModal
+        mode={breakdownModalMode}
+        onClose={() => setBreakdownModalMode(null)}
+        machines={machines}
+        repairs={allRepairs}
         ppmSchedules={ppmSchedules}
         parts={parts}
         requisitions={requisitions}

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import type { AnyBulkWriteOperation } from 'mongodb';
 import { getDatabase, TenantError } from '@/lib/mongodb';
-import { canManageOperations, normalizeRole } from '@/lib/constants/roles';
+import { canManageOperations, isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
 import { getZonesForUnit, hasAllUnitsAccess, matchesUnit } from '@/lib/constants/units';
 import { normalizeMachineLocation } from '@/lib/machineZone';
 import type { FactoryDepartment, Machine } from '@/types/cmms';
@@ -14,12 +14,9 @@ export async function PATCH(req: Request) {
   try {
     const db = await getDatabase(req);
     const role = normalizeRole(db.sessionUser?.role);
-    const canBulkChange =
-      role === 'SENIOR_MECHANIC' ||
-      role === 'SENIOR_ELECTRICIAN' ||
-      canManageOperations(role);
+    const canBulkChange = isTechnicalRole(role) || canManageOperations(role);
     if (!canBulkChange) {
-      throw new TenantError('Senior mechanic or operations manager access required.', 403, 'FORBIDDEN');
+      throw new TenantError('Technical staff or operations manager access required.', 403, 'FORBIDDEN');
     }
 
     const body = await req.json().catch(() => null);
@@ -59,7 +56,7 @@ export async function PATCH(req: Request) {
       { uid: db.sessionUser!.uid },
       { projection: { _id: 0, unit: 1, name: 1 } }
     );
-    const actorName = db.sessionUser?.name || String(actorAccount?.name || 'Senior Mechanic');
+    const actorName = db.sessionUser?.name || String(actorAccount?.name || 'Mechanic');
     const actorUnit = typeof actorAccount?.unit === 'string' ? actorAccount.unit.trim() : '';
     const isPlantWideActor = canManageOperations(role) || hasAllUnitsAccess(actorUnit);
 

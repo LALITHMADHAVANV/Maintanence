@@ -188,7 +188,7 @@ export default function PPMSchedulerPage() {
   useEffect(() => {
     const unsubM = subscribeMachines((data) => {
       setMachines(data);
-      setConfiguredUnits(getFactoryUnitsFromSettings().map((unit) => unit.code));
+      setConfiguredUnits(getFactoryUnitsFromSettings(user?.companySlug).map((unit) => unit.code));
     });
     const unsubP = subscribePPMSchedules((data) => setPpmSchedules(data));
     const unsubR = subscribeRepairs((data) => setRepairs(data));

@@ -62,7 +62,7 @@ import {
 } from 'lucide-react';
 import { UserProfile, UserRole, RepairTicket, Machine } from '@/types/cmms';
 import { FACTORY_MECHANICS_ROSTER, MechanicDuty } from '@/lib/constants/mechanics';
-import { FACTORY_UNITS, getUnitBadgeInfo, matchesUnit, getZonesForUnit } from '@/lib/constants/units';
+import { getFactoryUnitsForCompany, getUnitBadgeInfo, matchesUnit, getZonesForUnit } from '@/lib/constants/units';
 import { apiFetch, subscribeRepairs, subscribeMachines } from '@/lib/services/cmmsService';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -90,11 +90,12 @@ export interface FactoryUnitItem {
   zones?: FactoryUnitZoneItem[];
 }
 
-const INITIAL_FACTORY_UNITS: FactoryUnitItem[] = FACTORY_UNITS.filter(unit => unit.id !== 'All Units').map(unit => ({
-  id: unit.id, code: unit.id, name: unit.name, campus: '', description: '', status: 'ACTIVE',
-  totalMachines: 0, totalLines: 0, headOfMaintenance: '', contactPhone: '',
-  zones: getZonesForUnit(unit.id).map(zone => ({ id: zone.id, name: zone.name })),
-}));
+const getInitialFactoryUnits = (companySlug?: string | null): FactoryUnitItem[] =>
+  getFactoryUnitsForCompany(companySlug).filter(unit => unit.id !== 'All Units').map(unit => ({
+    id: unit.id, code: unit.id, name: unit.name, campus: unit.id === 'TEXPLUS' ? 'Texplus Campus' : '', description: '', status: 'ACTIVE',
+    totalMachines: 0, totalLines: unit.id === 'TEXPLUS' ? 8 : 0, headOfMaintenance: '', contactPhone: '',
+    zones: getZonesForUnit(unit.id, companySlug).map(zone => ({ id: zone.id, name: zone.name })),
+  }));
 
 // ─── DEPARTMENT DATA MODEL ───
 export interface DepartmentItem {
@@ -412,8 +413,23 @@ function SettingsContent() {
         // ignore
       }
     }
-    return INITIAL_FACTORY_UNITS;
+    return getInitialFactoryUnits(currentUser?.companySlug);
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const saved = tenantPreferences.getItem('cmms_settings_factory_units');
+        setFactoryUnits(saved ? JSON.parse(saved) : getInitialFactoryUnits(currentUser?.companySlug));
+      } catch {
+        setFactoryUnits(getInitialFactoryUnits(currentUser?.companySlug));
+      }
+    });
+    return () => { active = false; };
+  }, [currentUser?.companySlug]);
 
   const saveFactoryUnits = (items: FactoryUnitItem[]) => {
     setFactoryUnits(items);

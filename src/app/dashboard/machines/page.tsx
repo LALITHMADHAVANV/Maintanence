@@ -100,13 +100,13 @@ export default function MachinesPage() {
   const [mMotor, setMMotor] = useState<MotorType>('SERVO');
 
   // Configured factory units from Settings page (synced with localStorage)
-  const [configuredUnits, setConfiguredUnits] = useState<DynamicFactoryUnit[]>(() => getFactoryUnitsFromSettings());
+  const [configuredUnits, setConfiguredUnits] = useState<DynamicFactoryUnit[]>(() => getFactoryUnitsFromSettings(user?.companySlug));
 
   useEffect(() => {
-    setConfiguredUnits(getFactoryUnitsFromSettings());
+    setConfiguredUnits(getFactoryUnitsFromSettings(user?.companySlug));
     const handleStorage = (e?: StorageEvent | Event) => {
       if (!e || !('key' in e) || (e as StorageEvent).key === 'cmms_settings_factory_units') {
-        setConfiguredUnits(getFactoryUnitsFromSettings());
+        setConfiguredUnits(getFactoryUnitsFromSettings(user?.companySlug));
       }
     };
     window.addEventListener('storage', handleStorage as EventListener);
@@ -115,7 +115,7 @@ export default function MachinesPage() {
       window.removeEventListener('storage', handleStorage as EventListener);
       window.removeEventListener('cmms_settings_factory_units_changed', handleStorage as EventListener);
     };
-  }, []);
+  }, [user?.companySlug]);
 
   const [mUnit, setMUnit] = useState<string>(() => {
     if (!isUserAdmin(role)) return getUserScopedUnit(user, role);

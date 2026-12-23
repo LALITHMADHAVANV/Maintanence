@@ -23,6 +23,13 @@ export const companyRoutes: Record<string, CompanyRouteConfig> = {
     databaseName: 'compliance_texplus',
     createDatabaseIfMissing: true,
   },
+  esstee: {
+    enabled: true,
+    name: 'Esstee',
+    projects: ['project', 'maintenance'],
+    databaseName: 'compliance_esstee',
+    createDatabaseIfMissing: true,
+  },
   // Example: enable this entry, or copy it with your actual company slug.
   companyname: {
     enabled: false,

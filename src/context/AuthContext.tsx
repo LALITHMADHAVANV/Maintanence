@@ -192,7 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(profile);
     if (typeof window !== 'undefined') {
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(profile));
-      const slug = profile.companySlug || (profile.email.includes('texplus') ? 'texplus' : 'sahana');
+      const slug = profile.companySlug || (profile.email.includes('esstee') ? 'esstee' : profile.email.includes('texplus') ? 'texplus' : 'sahana');
       localStorage.setItem('cmms_active_company', slug);
       localStorage.setItem('cmms_active_tenant', slug);
       window.dispatchEvent(new Event('cmms_tenant_changed'));
@@ -202,7 +202,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginAsRole = async (targetRole: UserRole): Promise<void> => {
     const slug = user?.companySlug || 'sahana';
-    const cName = user?.company || (slug === 'texplus' ? 'Texplus' : 'Sahana');
+    const cName = user?.company || (slug === 'esstee' ? 'Esstee' : slug === 'texplus' ? 'Texplus' : 'Sahana');
     const roleTitle = resolveUserTitle(targetRole, cName);
     const roleProfile: UserProfile = {
       uid: `${targetRole.slice(0, 3)}-01`,
@@ -291,7 +291,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         role: user?.role ? normalizeRole(user.role) : null,
         companySlug: user?.companySlug || 'sahana',
-        companyName: user?.company || (user?.companySlug === 'texplus' ? 'Texplus' : 'Sahana'),
+        companyName: user?.company || (user?.companySlug === 'esstee' ? 'Esstee' : user?.companySlug === 'texplus' ? 'Texplus' : 'Sahana'),
         isLoading,
         loginAsRole,
         loginAsUser,

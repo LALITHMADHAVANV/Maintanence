@@ -38,8 +38,22 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const isCoreTechnicianRoute = isTechnicalRole(userRole) && (cleanPath === '/dashboard/calendar' || cleanPath === '/dashboard/scanner' || cleanPath === '/dashboard/ppm-scheduler');
   const isSupervisorBulkLineRoute =
     cleanPath === '/dashboard/bulk-line-change' &&
-    (userRole === 'SENIOR_MECHANIC' || userRole === 'SENIOR_ELECTRICIAN' || canManageOperations(userRole));
-  const isAuthorized = canAccessRoute(userRole, pathname) && (isCoreTechnicianRoute || isSupervisorBulkLineRoute || (isInDepartmentMenu && hasConfiguredNav));
+    (isTechnicalRole(userRole) || canManageOperations(userRole));
+  const isExecutiveDrilldownRoute =
+    [
+      '/dashboard/ticket-categories',
+      '/dashboard/maintenance-cost',
+      '/dashboard/major-problems',
+      '/dashboard/recurring-problems',
+      '/dashboard/asset-cost',
+      '/dashboard/open-tickets',
+      '/dashboard/on-schedule',
+      '/dashboard/at-risk',
+      '/dashboard/overdue',
+      '/dashboard/resolved',
+    ].includes(cleanPath) &&
+    (userRole === 'CEO' || canManageOperations(userRole) || userRole === 'SENIOR_MECHANIC' || userRole === 'SENIOR_ELECTRICIAN');
+  const isAuthorized = canAccessRoute(userRole, pathname) && (isCoreTechnicianRoute || isSupervisorBulkLineRoute || isExecutiveDrilldownRoute || (isInDepartmentMenu && hasConfiguredNav));
 
   useEffect(() => {
     if (isLoading || (user && (!departmentNavigationReady || !navReady))) return;

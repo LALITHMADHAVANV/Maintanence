@@ -7,22 +7,18 @@ import {
   ChevronRight,
   ChevronLeft,
   ChevronDown,
-  Clock,
   CheckCircle2,
-  CheckCheck,
   Wrench,
   X,
-  Truck,
   Play,
   Pause,
   ArrowRightLeft,
 } from 'lucide-react';
 import type { Machine, RepairTicket, PPMSchedule } from '@/types/cmms';
-import { FACTORY_MECHANICS_ROSTER } from '@/lib/constants/mechanics';
-import { isTechnicalRole } from '@/lib/constants/roles';
+import { isTechnicalRole, canAccessRoute } from '@/lib/constants/roles';
 import { useAuth } from '@/context/AuthContext';
 import { canFollowServiceRepairs } from '@/lib/serviceRepairs';
-import { ServiceStationMachineList } from './ServiceStationMachineList';
+import { serviceStationMachines } from '@/lib/serviceStationMachines';
 
 interface MaintenanceMilestonesAndTasksProps {
   repairs: RepairTicket[];
@@ -32,6 +28,7 @@ interface MaintenanceMilestonesAndTasksProps {
   role?: string;
   compact?: boolean;
   hideAttendance?: boolean;
+  hideFullCalendarLink?: boolean;
   defaultTab?: 'schedules' | 'month_grid';
   onOpenResolve?: (ticket: RepairTicket) => void;
   onStartRepair?: (ticket: RepairTicket) => void;
@@ -94,7 +91,7 @@ export function MaintenanceMilestonesAndTasks({
   role = 'MECHANIC',
   compact = false,
   hideAttendance = false,
-  defaultTab,
+  hideFullCalendarLink = false,
   onOpenResolve,
   onStartRepair,
   onStopRepair,
@@ -111,15 +108,12 @@ export function MaintenanceMilestonesAndTasks({
   const companySlug = (user?.companySlug || 'sahana').toLowerCase();
   const isSenior = canFollowServiceRepairs(role);
   const todayKey = useMemo(() => toIstDateKey(new Date().toISOString()), []);
-  const [activeTab, setActiveTab] = useState<'schedules' | 'month_grid'>(
-    () => defaultTab ?? (isSenior ? 'schedules' : 'month_grid')
-  );
   const [selectedGridDate, setSelectedGridDate] = useState<string>(() => toDateKey(new Date()));
   const [isDateDropdownOpen, setIsDateDropdownOpen] = useState(true);
   const [selectedTaskDetail, setSelectedTaskDetail] = useState<{
     id: string;
     title: string;
-    type: 'TICKET' | 'PPM';
+    type: 'TICKET' | 'PPM' | 'SERVICE_STATION';
     machineId: string;
     line: string;
     stage: string;
@@ -133,14 +127,23 @@ export function MaintenanceMilestonesAndTasks({
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1)
   );
 
-  const [liveTechUsers, setLiveTechUsers] = useState<any[]>([]);
+  type LiveTechUser = {
+    uid: string;
+    employeeId?: string;
+    name: string;
+    title?: string;
+    role: string;
+    status?: string;
+  };
+
+  const [liveTechUsers, setLiveTechUsers] = useState<LiveTechUser[]>([]);
 
   useEffect(() => {
     fetch('/api/users')
       .then((r) => r.json())
       .then((data) => {
         if (data.users && Array.isArray(data.users)) {
-          const techs = data.users.filter((u: any) =>
+          const techs = (data.users as LiveTechUser[]).filter((u) =>
             isTechnicalRole(u.role) && u.status !== 'INACTIVE'
           );
           setLiveTechUsers(techs);
@@ -149,101 +152,20 @@ export function MaintenanceMilestonesAndTasks({
       .catch(() => {});
   }, []);
 
-  // ─── 1. DERIVED DATA FOR LEFT CARD: DELIVERIES / TODAY'S WORK ───────────
-  const deliveriesList = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+  const serviceStationEntries = useMemo(
+    () => serviceStationMachines(machines, repairs),
+    [machines, repairs]
+  );
 
-    // Active repairs relevant for today
-    const activeRepairs = repairs
-      .filter((r) => r.status !== 'COMPLETED' && r.status !== 'REJECTED')
-      .map((t) => {
-        const mch = machines.find((m) => m.id === t.machineId);
-        const reported = t.reportedAt ? new Date(t.reportedAt) : today;
-        reported.setHours(0, 0, 0, 0);
-        const isCritical = t.urgency === 'CRITICAL';
-        const isReportedToday = toIstDateKey(t.reportedAt) === todayKey;
+  const serviceStationByMachineId = useMemo(() => {
+    const map = new Map<string, { machine: Machine; repair: RepairTicket | undefined }>();
+    for (const entry of serviceStationEntries) {
+      map.set(entry.machine.id, entry);
+    }
+    return map;
+  }, [serviceStationEntries]);
 
-        const dueDateFormatted = reported.toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        });
-
-
-        return {
-          id: t.id,
-          type: 'TICKET' as const,
-          machineId: t.machineId,
-          machineName: mch?.type || mch?.brand || t.machineId,
-          line: t.line || mch?.currentLine || 'Line 01',
-          dueDateFormatted: isReportedToday ? 'Reported Today' : dueDateFormatted,
-          daysLeftText: isCritical
-            ? 'Critical Action Required'
-            : t.status === 'IN_PROGRESS'
-              ? 'In Progress Today'
-              : isReportedToday
-                ? 'New Today'
-                : 'Pending Action',
-          isOverdue: isCritical,
-          currentStage: t.faultCategory || t.faultDetails || 'Breakdown Inspection',
-          subStage: t.status === 'IN_PROGRESS' ? 'In Progress' : t.status === 'ASSIGNED' ? 'Assigned' : 'Reported',
-          progressText: t.status === 'IN_PROGRESS' ? 'Active repair' : t.status === 'ASSIGNED' ? 'Dispatched' : 'Reported',
-          riskBadgeText: isCritical ? 'Critical' : 'Warning',
-          riskBadgeStyle: isCritical
-            ? 'bg-rose-50 text-rose-800 border border-rose-200'
-            : 'bg-amber-50 text-amber-800 border border-amber-200',
-          rawPriority: isCritical ? 0 : isReportedToday ? 1 : 2,
-          assignedTo: t.attendedBy || 'Unassigned',
-          ticketObj: t,
-        };
-      });
-
-    // Active PPMs relevant for today
-    const activePpms = ppmSchedules
-      .filter((p) => p.status !== 'COMPLETED')
-      .map((ppm) => {
-        const mch = machines.find((m) => m.id === ppm.machineId);
-        const dueDate = ppm.nextDue ? new Date(ppm.nextDue) : today;
-        dueDate.setHours(0, 0, 0, 0);
-        const isDueToday = ppm.nextDue === todayKey;
-        const isOverdue = ppm.status === 'OVERDUE';
-
-        const dueDateFormatted = dueDate.toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        });
-
-
-        return {
-          id: ppm.id,
-          type: 'PPM' as const,
-          machineId: ppm.machineId,
-          machineName: mch?.type || mch?.brand || ppm.machineId,
-          line: mch?.currentLine || 'Line 01',
-          dueDateFormatted: isDueToday ? 'Due Today' : dueDateFormatted,
-          daysLeftText: isOverdue ? 'Overdue Overhaul' : isDueToday ? 'Due Today' : 'Scheduled',
-          isOverdue,
-          currentStage: ppm.task || `${ppm.frequency} Routine Overhaul`,
-          subStage: ppm.frequency || 'Preventive',
-          progressText: `${ppm.frequency} Overhaul`,
-          riskBadgeText: isOverdue ? 'Overdue' : 'On Schedule',
-          riskBadgeStyle: isOverdue
-            ? 'bg-rose-50 text-rose-800 border border-rose-200'
-            : 'bg-emerald-50 text-emerald-800 border border-emerald-200',
-          rawPriority: isOverdue ? 0 : isDueToday ? 1 : 3,
-          assignedTo: ppm.assignedTo || 'PPM Team',
-          ppmObj: ppm,
-        };
-      });
-
-    const combined: DeliveryItem[] = [...activeRepairs, ...activePpms];
-    return combined.sort((a, b) => a.rawPriority - b.rawPriority);
-  }, [repairs, ppmSchedules, machines, todayKey]);
-
-  // ─── 2. DERIVED DATA FOR RIGHT CARD: MY TASKS (SHOW ONLY THEIR WORKS) ─────
-  // ─── 3. MONTH GRID CELLS (CALCULATED DIRECTLY FROM LIVE DATA) ───────────
+  // ─── MONTH GRID CELLS (CALCULATED DIRECTLY FROM LIVE DATA) ───────────────
   const monthGridCells = useMemo(() => {
     const year = currentMonthDate.getFullYear();
     const month = currentMonthDate.getMonth();
@@ -291,7 +213,6 @@ export function MaintenanceMilestonesAndTasks({
             (r) =>
               r.status !== 'COMPLETED' &&
               r.status !== 'REJECTED' &&
-              (r.urgency === 'CRITICAL' || r.status === 'IN_PROGRESS') &&
               !dayRepairs.some((dr) => dr.id === r.id)
           )
         : [];
@@ -299,12 +220,25 @@ export function MaintenanceMilestonesAndTasks({
         if (p.status === 'COMPLETED') return false;
         const dueKey = toIstDateKey(p.nextDue);
         if (dueKey === dStr) return true;
-        return isToday && (p.status === 'OVERDUE' || (Boolean(dueKey) && dueKey < todayKey));
+        return isToday && (p.status === 'OVERDUE' || p.status === 'IN_PROGRESS' || Boolean(p.startedAt) || !dueKey || dueKey < todayKey);
       });
       const allDayRepairs = [...dayRepairs, ...additionalTodayRepairs];
-      const workCount = allDayRepairs.length + dayPpms.length;
+      const dayServiceStation = serviceStationEntries.filter(({ repair }) => {
+        const dueKey = toIstDateKey(repair?.repairDueDate);
+        if (dueKey === dStr) return true;
+        return isToday && (!dueKey || dueKey < todayKey);
+      });
+      const extraServiceStationCount = dayServiceStation.filter(
+        ({ machine }) => !allDayRepairs.some((r) => r.machineId === machine.id)
+      ).length;
+      const workCount = allDayRepairs.length + dayPpms.length + extraServiceStationCount;
 
-      const hasCritical = allDayRepairs.some((r) => r.urgency === 'CRITICAL');
+      const hasCritical =
+        allDayRepairs.some((r) => r.urgency === 'CRITICAL') ||
+        dayServiceStation.some(({ repair }) => {
+          const dueKey = toIstDateKey(repair?.repairDueDate);
+          return repair?.urgency === 'CRITICAL' || (Boolean(dueKey) && dueKey < todayKey);
+        });
 
       cells.push({
         dayNumber: d,
@@ -333,7 +267,7 @@ export function MaintenanceMilestonesAndTasks({
     }
 
     return cells;
-  }, [currentMonthDate, repairs, ppmSchedules, todayKey]);
+  }, [currentMonthDate, repairs, ppmSchedules, serviceStationEntries, todayKey]);
 
   const monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -373,26 +307,30 @@ export function MaintenanceMilestonesAndTasks({
       if (p.status === 'COMPLETED') return false;
       const dueKey = toIstDateKey(p.nextDue);
       if (dueKey === selectedGridDate) return true;
-      return isToday && (p.status === 'OVERDUE' || (Boolean(dueKey) && dueKey < todayKey));
+      return isToday && (p.status === 'OVERDUE' || p.status === 'IN_PROGRESS' || Boolean(p.startedAt) || !dueKey || dueKey < todayKey);
     });
 
-    // If selected date is today, also include active critical/in-progress repairs that need attention today
+    // If selected date is today, also include all open pending/assigned/in-progress repairs
     const additionalRepairs = isToday
       ? repairs.filter(
         (r) =>
           r.status !== 'COMPLETED' &&
           r.status !== 'REJECTED' &&
-          (r.urgency === 'CRITICAL' || r.status === 'IN_PROGRESS') &&
           !dateRepairs.some((dr) => dr.id === r.id)
       )
       : [];
 
     const allDateRepairs = [...dateRepairs, ...additionalRepairs];
+    const dateServiceStation = serviceStationEntries.filter(({ repair }) => {
+      const dueKey = toIstDateKey(repair?.repairDueDate);
+      if (dueKey === selectedGridDate) return true;
+      return isToday && (!dueKey || dueKey < todayKey);
+    });
 
     interface ScheduledWorkCard {
       id: string;
       rawId: string;
-      type: 'TICKET' | 'PPM';
+      type: 'TICKET' | 'PPM' | 'SERVICE_STATION';
       machineId: string;
       machineName: string;
       title: string;
@@ -403,6 +341,7 @@ export function MaintenanceMilestonesAndTasks({
       statusText: string;
       statusBadgeStyle: string;
       attendedBy: string;
+      isServiceStation?: boolean;
       ticketObj?: RepairTicket;
       ppmObj?: PPMSchedule;
     }
@@ -410,6 +349,9 @@ export function MaintenanceMilestonesAndTasks({
     const mappedRepairs: ScheduledWorkCard[] = allDateRepairs.map((r) => {
       const mch = machines.find((m) => m.id === r.machineId);
       const isCrit = r.urgency === 'CRITICAL';
+      const ssEntry = serviceStationByMachineId.get(r.machineId);
+      const dueKey = toIstDateKey(r.repairDueDate);
+      const isSsOverdue = Boolean(ssEntry && dueKey && dueKey < todayKey);
       return {
         id: r.id,
         rawId: r.id,
@@ -417,8 +359,12 @@ export function MaintenanceMilestonesAndTasks({
         machineId: r.machineId,
         machineName: mch?.type || mch?.brand || r.machineId,
         title: r.faultCategory || r.faultDetails || 'Breakdown Work Order',
-        line: r.line || mch?.currentLine || 'Line 01',
-        downtime: `${r.downtimeMinutes || 0}m downtime`,
+        line: ssEntry ? `${r.line || mch?.currentLine || 'Service Station'} · Service Station` : (r.line || mch?.currentLine || 'Line 01'),
+        downtime: ssEntry
+          ? dueKey
+            ? `Service due ${dueKey}${isSsOverdue ? ' · Overdue' : ''}`
+            : 'In Service Station'
+          : `${r.downtimeMinutes || 0}m downtime`,
         urgency: r.urgency,
         status: r.status,
         statusText: isCrit ? 'Critical Action' : r.status === 'IN_PROGRESS' ? 'In Progress' : 'Assigned',
@@ -428,6 +374,7 @@ export function MaintenanceMilestonesAndTasks({
             ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
             : 'bg-amber-50 text-amber-800 border border-amber-200',
         attendedBy: r.attendedBy || 'Unassigned',
+        isServiceStation: Boolean(ssEntry),
         ticketObj: r,
       };
     });
@@ -455,8 +402,36 @@ export function MaintenanceMilestonesAndTasks({
       };
     });
 
-    return [...mappedRepairs, ...mappedPpms];
-  }, [selectedGridDate, todayKey, repairs, ppmSchedules, machines]);
+    const mappedServiceStation: ScheduledWorkCard[] = dateServiceStation
+      .filter(({ machine }) => !allDateRepairs.some((r) => r.machineId === machine.id))
+      .map(({ machine, repair }) => {
+        const dueKey = toIstDateKey(repair?.repairDueDate);
+        const isOverdue = Boolean(dueKey && dueKey < todayKey);
+        return {
+          id: `ss-${machine.id}`,
+          rawId: repair?.id || machine.id,
+          type: 'SERVICE_STATION',
+          machineId: machine.id,
+          machineName: machine.type || machine.brand || machine.id,
+          title: repair?.faultCategory || repair?.faultDetails || 'Machine in Service Station',
+          line: machine.unit ? `${machine.unit} · Service Station` : 'Service Station',
+          downtime: dueKey
+            ? `Repair due ${dueKey}${isOverdue ? ' · Overdue' : ''}`
+            : 'Awaiting return to floor',
+          urgency: isOverdue || repair?.urgency === 'CRITICAL' ? 'CRITICAL' : 'NORMAL',
+          status: repair?.status || 'UNDER_MAINTENANCE',
+          statusText: repair ? repair.status.replaceAll('_', ' ') : 'Awaiting Return',
+          statusBadgeStyle: isOverdue
+            ? 'bg-rose-50 text-rose-800 border border-rose-200'
+            : 'bg-amber-50 text-amber-800 border border-amber-200',
+          attendedBy: repair?.attendedBy || 'Unassigned',
+          isServiceStation: true,
+          ticketObj: repair,
+        };
+      });
+
+    return [...mappedRepairs, ...mappedPpms, ...mappedServiceStation];
+  }, [selectedGridDate, todayKey, repairs, ppmSchedules, machines, serviceStationEntries, serviceStationByMachineId]);
 
   const formattedSelectedDate = useMemo(() => {
     try {
@@ -491,290 +466,83 @@ export function MaintenanceMilestonesAndTasks({
     return { total, present, onLeave, absent, pct };
   }, [attendanceList]);
 
+  const showAttendanceCard = isSenior && !hideAttendance;
+
   return (
     <div
       className={
-        isSenior
-          ? hideAttendance
-            ? compact
-              ? "grid grid-cols-1 lg:grid-cols-2 gap-3.5 w-full items-stretch"
-              : "grid grid-cols-1 lg:grid-cols-2 gap-5 w-full items-stretch"
-            : compact
-              ? "grid grid-cols-1 lg:grid-cols-3 gap-3.5 w-full items-stretch"
-              : "grid grid-cols-1 lg:grid-cols-3 gap-5 w-full items-stretch"
-          : "grid grid-cols-1 lg:grid-cols-12 gap-5 w-full items-stretch"
+        showAttendanceCard
+          ? compact
+            ? 'grid grid-cols-1 lg:grid-cols-3 gap-3.5 w-full items-stretch'
+            : 'grid grid-cols-1 lg:grid-cols-3 gap-5 w-full items-stretch'
+          : 'grid grid-cols-1 w-full items-stretch'
       }
     >
       {/* =================================================================== */}
-      {/* LEFT CARD: DELIVERY SCHEDULE & MILESTONES (1 COL IF SENIOR, 7 COLS IF JUNIOR) */}
+      {/* WORK SCHEDULE & MONTH GRID CALENDAR                                 */}
       {/* =================================================================== */}
-      <div className={`${isSenior ? 'lg:col-span-1' : 'lg:col-span-7'} bg-white ${compact ? 'rounded-2xl border border-slate-200/90 p-3.5 sm:p-4 shadow-2xs h-[385px] min-h-[375px] max-h-[395px]' : 'rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-sm min-h-[520px]'} flex flex-col justify-between`}>
+      <div className={`${showAttendanceCard ? 'lg:col-span-2' : 'w-full'} bg-white ${compact ? 'rounded-2xl border border-slate-200/90 p-3 sm:p-3.5 shadow-2xs' : 'rounded-3xl border border-slate-200/90 p-4 sm:p-5 shadow-sm'} flex flex-col justify-between`}>
         {/* Header Strip */}
         <div className="shrink-0">
-          <div className="flex items-start gap-2.5">
-            <span className={`${compact ? 'p-1.5 rounded-lg' : 'p-2 rounded-xl'} bg-indigo-50 text-indigo-600 mt-0.5 shrink-0`}>
-              <CalendarDays className={`${compact ? 'w-4 h-4' : 'w-5 h-5'} text-indigo-600`} />
-            </span>
-            <div>
-              <h2 className={`${compact ? 'text-sm' : 'text-base sm:text-lg'} font-bold text-slate-900 tracking-tight flex items-center gap-1.5`}>
-                Work Schedule
-              </h2>
-              <p className={`${compact ? 'text-[11px]' : 'text-xs'} text-slate-500 mt-0.5`}>
-                Real production shipment deadlines &amp; active stage progress
-              </p>
-            </div>
-          </div>
-
-          {/* Toggle Pills & Full Calendar Link */}
-          <div className={`flex items-center justify-between gap-2.5 ${compact ? 'mt-2.5 pb-2' : 'mt-4 pb-3'} border-b border-slate-100 flex-wrap`}>
+          <div className="flex items-center justify-between gap-2.5 flex-wrap pb-2 border-b border-slate-100">
             <div className="flex items-center gap-2">
-              {/* Tab 1: Maintenance Deliveries */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('schedules')}
-                className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded-full transition cursor-pointer flex items-center gap-1.5 ${activeTab === 'schedules'
-                    ? 'border border-blue-400/90 bg-blue-50/40 text-blue-700 font-bold shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800 font-semibold'
-                  }`}
-              >
-                <Truck className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-blue-600`} />
-                <span>Deliveries ({deliveriesList.length})</span>
-              </button>
-
-              {/* Tab 2: Month Grid */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('month_grid')}
-                className={`${compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} rounded-full transition cursor-pointer flex items-center gap-1.5 ${activeTab === 'month_grid'
-                    ? 'border border-indigo-400/90 bg-indigo-50/40 text-indigo-700 font-bold shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800 font-semibold'
-                  }`}
-              >
-                <CalendarDays className={`${compact ? 'w-3 h-3' : 'w-3.5 h-3.5'} text-slate-400`} />
-                <span>Month Grid</span>
-              </button>
+              <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+                <CalendarDays className="w-4 h-4 text-indigo-600" />
+              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className={`${compact ? 'text-sm' : 'text-base'} font-bold text-slate-900 tracking-tight`}>
+                  Work Schedule
+                </h2>
+                <span className="px-2 py-0.5 text-[10px] rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold">
+                  Month Grid
+                </span>
+              </div>
             </div>
 
-            {/* Link to Full calendar */}
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenFullCalendar) {
-                  onOpenFullCalendar();
-                } else {
-                  router.push(`/${companySlug}/dashboard/calendar`);
-                }
-              }}
-              className={`${compact ? 'text-[11px]' : 'text-xs'} font-bold text-indigo-600 hover:text-indigo-800 transition flex items-center gap-1 cursor-pointer shrink-0`}
-            >
-              <span>{isSenior ? 'Full calendar →' : 'Pending Tasks →'}</span>
-            </button>
+            {/* Link to Full calendar when allowed for role */}
+            {!hideFullCalendarLink && canAccessRoute(role, '/dashboard/calendar') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenFullCalendar) {
+                    onOpenFullCalendar();
+                  } else {
+                    router.push(`/${companySlug}/dashboard/calendar`);
+                  }
+                }}
+                className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 transition flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <span>{isSenior ? 'Full calendar →' : 'Pending Tasks →'}</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Card Body: Tab 1 (Deliveries Column / Today's Work) */}
-        {activeTab === 'schedules' ? (
-          <div className={`${compact ? 'space-y-2 max-h-[225px]' : 'space-y-3'} flex-1 min-h-0 overflow-y-auto pr-1 mt-2.5`}>
-            {deliveriesList.length === 0 ? (
-              <div className="py-12 text-center text-xs text-slate-400 space-y-2">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-5 h-5" />
-                </div>
-                <p className="font-bold text-slate-700">All today&apos;s maintenance deliveries are up to date</p>
-                <p className="text-slate-400">No pending breakdown tickets or overdue PPM overhauls for today.</p>
-              </div>
-            ) : (
-              deliveriesList.map((item) => (
-                <div
-                  key={item.id}
-                  className={`bg-white ${compact ? 'rounded-xl p-2.5 space-y-1.5' : 'rounded-2xl p-4 space-y-2.5'} border border-slate-200/90 hover:border-indigo-300 hover:shadow-xs transition`}
-                >
-                  {/* Top Row: ID, Serial, Purple Badge & Blue Due Badge */}
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                      <span className={`font-extrabold ${compact ? 'text-xs' : 'text-sm'} text-slate-900 font-mono tracking-tight`}>
-                        {item.machineId}
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-mono truncate">
-                        · {item.machineName}
-                      </span>
-                      <span className={`px-1.5 py-0.5 rounded ${compact ? 'text-[9px]' : 'text-[10px]'} font-bold bg-indigo-100 text-indigo-700 font-mono`}>
-                        {item.line}
-                      </span>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <div className={`inline-flex items-center gap-1 ${compact ? 'px-2 py-0.5 text-[9px]' : 'px-2.5 py-0.5 text-[10px]'} font-bold border border-blue-200 bg-blue-50/70 text-blue-700 rounded-md`}>
-                        <Truck className={`${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} text-blue-600`} />
-                        <span>Ship: {item.dueDateFormatted}</span>
-                      </div>
-                      <div
-                        className={`${compact ? 'text-[9px]' : 'text-[10px]'} mt-0.5 font-semibold ${item.isOverdue ? 'text-rose-600' : 'text-amber-700'
-                          }`}
-                      >
-                        {item.daysLeftText}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Middle Row: Current Stage & Line */}
-                  <div className={`${compact ? 'text-[11px]' : 'text-xs'} text-slate-600 flex items-center justify-between gap-2 flex-wrap`}>
-                    <div>
-                      <span className="text-slate-500">Current stage: </span>
-                      <strong className="text-slate-900 font-bold">{item.currentStage}</strong>
-                      <span className="text-slate-400 ml-1">({item.line})</span>
-                    </div>
-                    {item.assignedTo && !isSenior && (
-                      <span className="text-[11px] text-slate-400 font-medium">
-                        Technician: <strong className="text-slate-700">{item.assignedTo}</strong>
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Bottom Row: Progress Bar + Action Button */}
-                  <div className="flex items-center gap-2.5 pt-0.5">
-                    <span className={`${compact ? 'text-[10px]' : 'text-xs'} font-semibold text-slate-500 font-mono shrink-0`}>
-                      {item.progressText}
-                    </span>
-                    <span
-                      className={`${compact ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[10px]'} rounded-md font-bold shrink-0 ${item.riskBadgeStyle}`}
-                    >
-                      {item.riskBadgeText}
-                    </span>
-                    {/* Action buttons for tickets and PPM */}
-                    {!isSenior && item.type === 'TICKET' && item.ticketObj && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {item.ticketObj.status !== 'IN_PROGRESS' ? (
-                          <>
-                            {onStartRepair && (
-                              <button
-                                type="button"
-                                onClick={() => onStartRepair(item.ticketObj!)}
-                                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                                title="Start work on this order"
-                              >
-                                <Play className="w-3 h-3 fill-white" />
-                                <span>Start</span>
-                              </button>
-                            )}
-                            {onOpenResolve && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenResolve(item.ticketObj!)}
-                                className="px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
-                              >
-                                Resolve
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            {onStopRepair && (
-                              <button
-                                type="button"
-                                onClick={() => onStopRepair(item.ticketObj!)}
-                                className="px-2 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                                title="Stop or pause active work"
-                              >
-                                <Pause className="w-3 h-3" />
-                                <span>Stop</span>
-                              </button>
-                            )}
-                            {onOpenResolve && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenResolve(item.ticketObj!)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                <span>Resolve</span>
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {!isSenior && item.type === 'PPM' && item.ppmObj && (
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {!item.ppmObj.startedAt && item.ppmObj.status !== 'IN_PROGRESS' ? (
-                          <>
-                            {onStartPPM && (
-                              <button
-                                type="button"
-                                onClick={() => onStartPPM(item.ppmObj!)}
-                                className="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                              >
-                                <Play className="w-3 h-3 fill-white" />
-                                <span>Start</span>
-                              </button>
-                            )}
-                            {onCompletePPM && (
-                              <button
-                                type="button"
-                                onClick={() => onCompletePPM(item.ppmObj!.id, item.ppmObj!.machineId)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
-                              >
-                                Complete
-                              </button>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            {onStopPPM && (
-                              <button
-                                type="button"
-                                onClick={() => onStopPPM(item.ppmObj!)}
-                                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1"
-                              >
-                                <Pause className="w-3 h-3" />
-                                <span>Stop</span>
-                              </button>
-                            )}
-                            {(onInspectPPM || onCompletePPM) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (onInspectPPM) onInspectPPM(item.ppmObj!);
-                                  else if (onCompletePPM) onCompletePPM(item.ppmObj!.id, item.ppmObj!.machineId);
-                                }}
-                                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shrink-0"
-                              >
-                                Complete
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        ) : (
-          /* Tab 2: MONTH GRID VIEW WITH WORK ORDERS DROPDOWN */
-          <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 mt-3 space-y-3">
+        {/* MONTH GRID VIEW WITH SQUARE DATE CELLS & SCHEDULED WORKS PANEL */}
+        <div className="flex-1 min-h-0 mt-2.5 flex flex-col lg:flex-row gap-4 items-start">
+          {/* Left: Square Calendar Grid */}
+          <div className="w-full max-w-[340px] lg:w-[320px] xl:w-[340px] shrink-0 mx-auto lg:mx-0 space-y-2">
             {/* Month Navigation Toolbar */}
-            <div className="flex items-center justify-between gap-2 pt-0.5 pb-1 flex-wrap">
-              <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handlePrevMonth}
-                  className="p-1.5 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                  className="p-1 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
                   title="Previous month"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-sm sm:text-base font-extrabold text-slate-900 px-1">
+                <span className="text-xs sm:text-sm font-extrabold text-slate-900 px-1">
                   {monthLabel}
                 </span>
                 <button
                   type="button"
                   onClick={handleNextMonth}
-                  className="p-1.5 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
+                  className="p-1 rounded-lg border border-slate-200 bg-slate-50/60 hover:bg-slate-100 text-slate-700 transition cursor-pointer"
                   title="Next month"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
 
@@ -782,7 +550,7 @@ export function MaintenanceMilestonesAndTasks({
                 <button
                   type="button"
                   onClick={handleGoToToday}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-600 border border-indigo-400 bg-white hover:bg-indigo-50 transition cursor-pointer shadow-2xs"
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-indigo-600 border border-indigo-400 bg-white hover:bg-indigo-50 transition cursor-pointer shadow-2xs"
                 >
                   Today ({currentMonthShort})
                 </button>
@@ -790,7 +558,7 @@ export function MaintenanceMilestonesAndTasks({
             </div>
 
             {/* Day of Week Headers */}
-            <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-extrabold text-slate-500 uppercase tracking-wider py-0.5">
+            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">
               <div>SUN</div>
               <div>MON</div>
               <div>TUE</div>
@@ -800,8 +568,8 @@ export function MaintenanceMilestonesAndTasks({
               <div>SAT</div>
             </div>
 
-            {/* 7-Column Monthly Calendar Grid */}
-            <div className="grid grid-cols-7 gap-1.5">
+            {/* 7-Column Square Date Cells Grid */}
+            <div className="grid grid-cols-7 gap-1">
               {monthGridCells.map((cell, idx) => {
                 const isSelected = cell.dateString === selectedGridDate;
                 const isToday = cell.isToday;
@@ -820,20 +588,20 @@ export function MaintenanceMilestonesAndTasks({
                         }
                       }
                     }}
-                    className={`h-[54px] sm:h-[60px] rounded-xl p-1.5 flex flex-col justify-between text-left transition cursor-pointer relative ${!cell.isCurrentMonth
+                    className={`aspect-square w-full rounded-lg p-1 flex flex-col justify-between text-left transition cursor-pointer relative ${!cell.isCurrentMonth
                         ? 'border border-slate-100 bg-white text-slate-300'
                         : isToday || isSelected
                           ? 'border border-indigo-500 bg-[#F0EFFE] text-slate-900 shadow-2xs'
                           : hasWorks
                             ? 'border border-indigo-200/80 bg-indigo-50/30 hover:border-indigo-400 text-slate-900'
                             : 'border border-slate-200/70 bg-white hover:border-indigo-300 text-slate-700'
-                      } ${isSelected ? 'ring-2 ring-indigo-500 ring-offset-1' : ''
+                      } ${isSelected ? 'ring-1 ring-indigo-500' : ''
                       }`}
                   >
-                    {/* Top Row: Day Number and Today Purple Dot */}
-                    <div className="flex items-center justify-between w-full">
+                    {/* Top Row: Day Number and Today Dot */}
+                    <div className="flex items-center justify-between w-full leading-none">
                       <span
-                        className={`text-xs font-bold ${!cell.isCurrentMonth
+                        className={`text-[11px] font-bold ${!cell.isCurrentMonth
                             ? 'text-slate-300'
                             : isToday
                               ? 'text-indigo-700 font-extrabold'
@@ -845,21 +613,21 @@ export function MaintenanceMilestonesAndTasks({
                         {cell.dayNumber}
                       </span>
                       {isToday && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 mr-0.5" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600" />
                       )}
                     </div>
 
-                    {/* Bottom Row: Work Orders Badge */}
+                    {/* Bottom Row: Compact Work Orders Pill */}
                     {hasWorks && (
-                      <div className="w-full">
+                      <div>
                         <span
-                          className={`inline-flex items-center justify-center gap-1 w-full rounded-md py-0.5 px-1 text-[10px] font-black tracking-tight shadow-2xs ${cell.hasCritical
+                          className={`inline-flex items-center gap-0.5 rounded py-0 px-1 text-[9px] leading-tight font-bold shadow-2xs ${cell.hasCritical
                               ? 'bg-rose-600 text-white'
                               : 'bg-indigo-600 text-white'
                             }`}
                         >
-                          <Wrench className="w-2.5 h-2.5" />
-                          <span>{cell.workCount} {cell.workCount === 1 ? 'Work' : 'Works'}</span>
+                          <Wrench className="w-2 h-2" />
+                          <span>{cell.workCount}</span>
                         </span>
                       </div>
                     )}
@@ -867,58 +635,53 @@ export function MaintenanceMilestonesAndTasks({
                 );
               })}
             </div>
+          </div>
 
-            {/* Scheduled Works Dropdown Panel on Selected Date */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden mt-2">
+          {/* Right: Scheduled Works Panel Extending to Corner */}
+          <div className="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
               <button
                 type="button"
                 onClick={() => setIsDateDropdownOpen((prev) => !prev)}
-                className="w-full p-3.5 flex items-center justify-between text-left hover:bg-slate-50/70 transition cursor-pointer border-b border-slate-100"
+                className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-slate-50/70 transition cursor-pointer border-b border-slate-100"
               >
-                <div className="flex items-center gap-2.5">
-                  <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-                    <CalendarDays className="w-4 h-4" />
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                    <CalendarDays className="w-3.5 h-3.5" />
                   </div>
-                  <div>
-                    <div className="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                      <span>Scheduled Works: {formattedSelectedDate}</span>
-                      {selectedGridDate === todayKey && (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-100 text-indigo-700">
-                          TODAY
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      {scheduledWorksForSelectedDate.length} maintenance {scheduledWorksForSelectedDate.length === 1 ? 'order' : 'orders'} scheduled
-                    </p>
+                  <div className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                    <span>Scheduled Works: {formattedSelectedDate}</span>
+                    {selectedGridDate === todayKey && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-indigo-100 text-indigo-700">
+                        TODAY
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">
-                    {scheduledWorksForSelectedDate.length} Works
+                <div className="flex items-center gap-1.5">
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-slate-700">
+                    {scheduledWorksForSelectedDate.length} {scheduledWorksForSelectedDate.length === 1 ? 'Work' : 'Works'}
                   </span>
                   <div
-                    className={`p-1 rounded-md text-slate-400 transition-transform duration-200 ${isDateDropdownOpen ? 'rotate-180' : ''
+                    className={`p-0.5 rounded-md text-slate-400 transition-transform duration-200 ${isDateDropdownOpen ? 'rotate-180' : ''
                       }`}
                   >
-                    <ChevronDown className="w-4 h-4" />
+                    <ChevronDown className="w-3.5 h-3.5" />
                   </div>
                 </div>
               </button>
 
               {isDateDropdownOpen && (
-                <div className="p-3.5 space-y-2.5 max-h-[240px] overflow-y-auto bg-slate-50/40">
+                <div className="p-2.5 space-y-2 max-h-[250px] overflow-y-auto bg-slate-50/40">
                   {scheduledWorksForSelectedDate.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-slate-400 space-y-1">
-                      <p className="font-semibold text-slate-600">No scheduled works on {formattedSelectedDate}</p>
-                      <p className="text-[11px] text-slate-400">Click any date with a works badge or check Today&apos;s deliveries.</p>
+                    <div className="py-3 text-center text-[11px] font-medium text-slate-400">
+                      No works scheduled on {formattedSelectedDate}
                     </div>
                   ) : (
                     scheduledWorksForSelectedDate.map((item) => (
                       <div
                         key={item.id}
-                        className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-indigo-300 hover:shadow-xs transition"
+                        className="bg-white rounded-lg border border-slate-200/90 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:border-indigo-300 hover:shadow-xs transition"
                       >
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -931,6 +694,11 @@ export function MaintenanceMilestonesAndTasks({
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 font-mono">
                               {item.line}
                             </span>
+                            {item.isServiceStation && (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-orange-50 text-orange-800 border border-orange-200">
+                                Service Station
+                              </span>
+                            )}
                             <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${item.statusBadgeStyle}`}>
                               {item.statusText}
                             </span>
@@ -946,7 +714,7 @@ export function MaintenanceMilestonesAndTasks({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                          {item.type === 'TICKET' && item.ticketObj && (
+                          {(item.type === 'TICKET' || item.type === 'SERVICE_STATION') && item.ticketObj && (
                             item.ticketObj.status !== 'IN_PROGRESS' ? (
                               <div className="flex items-center gap-1.5">
                                 {onStartRepair && (
@@ -1062,14 +830,6 @@ export function MaintenanceMilestonesAndTasks({
               )}
             </div>
           </div>
-        )}
-      </div>
-
-      {/* =================================================================== */}
-      {/* CARD 2: SERVICE STATION MACHINES               */}
-      {/* =================================================================== */}
-      <div className={isSenior ? 'lg:col-span-1' : 'lg:col-span-5'}>
-        <ServiceStationMachineList machines={machines} repairs={repairs} compact={compact} />
       </div>
 
       {/* =================================================================== */}

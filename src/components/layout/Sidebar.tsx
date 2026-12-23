@@ -339,6 +339,11 @@ export function Sidebar() {
                 icon: CalendarCheck,
               },
               {
+                label: 'Bulk Line Change',
+                href: '/dashboard/bulk-line-change',
+                icon: ArrowRightLeft,
+              },
+              {
                 label: 'Part Indents',
                 href: '/dashboard/inventory',
                 icon: Package,
@@ -506,6 +511,11 @@ export function Sidebar() {
               href: '/dashboard/asset-log',
               icon: ClipboardList,
             },
+            {
+              label: 'Bulk Line Change',
+              href: '/dashboard/bulk-line-change',
+              icon: ArrowRightLeft,
+            },
           ],
         },
         {
@@ -545,8 +555,8 @@ export function Sidebar() {
       ];
     };
     const isCoreTechnicianRoute = (path: string) =>
-      (isTechnicalRole(currentRole) && (path === '/dashboard/calendar' || path === '/dashboard/scanner' || path === '/dashboard/ppm-scheduler')) ||
-      ((currentRole === 'SENIOR_MECHANIC' || currentRole === 'SENIOR_ELECTRICIAN' || currentRole === 'HEAD_MECHANIC_MANAGER' || currentRole === 'ADMIN' || currentRole === 'ASSET_MANAGER') && path === '/dashboard/bulk-line-change');
+      (isTechnicalRole(currentRole) && (path === '/dashboard/calendar' || path === '/dashboard/scanner' || path === '/dashboard/ppm-scheduler' || path === '/dashboard/bulk-line-change')) ||
+      ((currentRole === 'HEAD_MECHANIC_MANAGER' || currentRole === 'ADMIN' || currentRole === 'ASSET_MANAGER') && path === '/dashboard/bulk-line-change');
     const sections = buildSections().map(section => ({ ...section, items: section.items.filter(item => item.href !== '/dashboard/messages' && canAccessRoute(currentRole, item.href) && (isCoreTechnicianRoute(item.href) || userNavigation.includes(item.href))) }));
     const isVisible = (path: string) => path !== '/dashboard/messages' && canAccessRoute(currentRole, path) && (isCoreTechnicianRoute(path) || (departmentNavigation?.includes(path) && userNavigation.includes(path)));
     const rawSections = departmentNavigation === null ? sections : sections.map(section => ({

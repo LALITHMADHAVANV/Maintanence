@@ -351,8 +351,9 @@ export async function getDatabase(target?: string | Request): Promise<TenantDb> 
   let slug = 'sahana';
   if (typeof target === 'string' && target.trim()) {
     const lower = target.toLowerCase().trim();
-    if (lower.includes('texplus')) slug = 'texplus';
-    else if (lower.includes('sahana') || lower.includes('esstee')) slug = 'sahana';
+    if (lower.includes('esstee')) slug = 'esstee';
+    else if (lower.includes('texplus')) slug = 'texplus';
+    else if (lower.includes('sahana')) slug = 'sahana';
     else slug = normalizeCompanySlug(lower) || 'sahana';
   }
 
@@ -369,6 +370,7 @@ export const extractTenant = (target?: string | Request | null): string => {
     return 'sahana';
   }
   const s = String(target).toLowerCase();
+  if (s.includes('esstee')) return 'esstee';
   if (s.includes('texplus')) return 'texplus';
   return 'sahana';
 };

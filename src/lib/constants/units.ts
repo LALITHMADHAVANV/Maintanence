@@ -33,6 +33,34 @@ export const FACTORY_UNITS: FactoryUnitOption[] = [
   },
 ];
 
+export function resolveActiveCompanySlug(companySlug?: string | null): string {
+  if (companySlug && companySlug.trim()) return companySlug.trim().toLowerCase();
+  if (typeof window !== 'undefined') {
+    try {
+      return (localStorage.getItem('cmms_active_company') || localStorage.getItem('cmms_active_tenant') || '').trim().toLowerCase();
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+export function getFactoryUnitsForCompany(companySlug?: string | null): FactoryUnitOption[] {
+  const slug = resolveActiveCompanySlug(companySlug);
+  if (slug === 'esstee') {
+    return [
+      ...FACTORY_UNITS,
+      {
+        id: 'TEXPLUS',
+        name: 'TEXPLUS',
+        description: 'TEXPLUS unit operations',
+        badgeColor: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+      },
+    ];
+  }
+  return FACTORY_UNITS;
+}
+
 export interface FactoryZoneOption {
   id: string; // Machine area/zone key: "NETHAJI", "PEACOCK 1", etc.
   name: string; // Friendly label: "NETHAJI (Main Sewing Complex)"
@@ -74,6 +102,14 @@ export const FACTORY_UNIT_ZONES: Record<string, FactoryZoneOption[]> = {
       defaultLines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08', 'Buffer Workshop'],
     },
   ],
+  TEXPLUS: [
+    {
+      id: 'PHENIX',
+      name: 'PHENIX (Texplus Sewing Complex)',
+      description: 'Texplus production floor, Lines 01 to 08',
+      defaultLines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08', 'Buffer Workshop'],
+    },
+  ],
 };
 
 export interface DynamicFactoryZone {
@@ -95,35 +131,53 @@ export interface DynamicFactoryUnit {
   zones?: DynamicFactoryZone[];
 }
 
+export function getDefaultFactoryUnits(companySlug?: string | null): DynamicFactoryUnit[] {
+  const slug = resolveActiveCompanySlug(companySlug);
+  const base: DynamicFactoryUnit[] = [
+    {
+      id: 'UNIT - 1',
+      code: 'UNIT - 1',
+      name: 'UNIT - 1',
+      totalLines: 8,
+      campus: 'Nethaji Campus',
+      zones: [
+        { id: 'NETHAJI', name: 'NETHAJI (Main Sewing Complex)', linesCount: 8 },
+        { id: 'NETHAJI - Cutting Bay', name: 'NETHAJI - Cutting & Fusing Bay', linesCount: 4 },
+        { id: 'NETHAJI - Finishing', name: 'NETHAJI - Finishing & Packing', linesCount: 4 },
+      ],
+    },
+    {
+      id: 'UNIT-2',
+      code: 'UNIT-2',
+      name: 'UNIT-2',
+      totalLines: 10,
+      campus: 'Perundurai Campus',
+      zones: [
+        { id: 'PEACOCK', name: 'PEACOCK (Main Sewing Floor)', linesCount: 8, lines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08'] },
+      ],
+    },
+  ];
+  if (slug === 'esstee') {
+    base.push({
+      id: 'TEXPLUS',
+      code: 'TEXPLUS',
+      name: 'TEXPLUS',
+      totalLines: 8,
+      campus: 'Texplus Campus',
+      zones: [
+        { id: 'PHENIX', name: 'PHENIX (Texplus Sewing Complex)', linesCount: 8, lines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08'] },
+      ],
+    });
+  }
+  return base;
+}
+
 /**
  * Reads configured factory units from Settings page (localStorage key: cmms_settings_factory_units)
  */
-export function getFactoryUnitsFromSettings(): DynamicFactoryUnit[] {
+export function getFactoryUnitsFromSettings(companySlug?: string | null): DynamicFactoryUnit[] {
   if (typeof window === 'undefined') {
-    return [
-      {
-        id: 'UNIT - 1',
-        code: 'UNIT - 1',
-        name: 'UNIT - 1',
-        totalLines: 8,
-        campus: 'Nethaji Campus',
-        zones: [
-          { id: 'NETHAJI', name: 'NETHAJI (Main Sewing Complex)', linesCount: 8 },
-          { id: 'NETHAJI - Cutting Bay', name: 'NETHAJI - Cutting & Fusing Bay', linesCount: 4 },
-          { id: 'NETHAJI - Finishing', name: 'NETHAJI - Finishing & Packing', linesCount: 4 },
-        ],
-      },
-      {
-        id: 'UNIT-2',
-        code: 'UNIT-2',
-        name: 'UNIT-2',
-        totalLines: 10,
-        campus: 'Perundurai Campus',
-        zones: [
-          { id: 'PEACOCK', name: 'PEACOCK (Main Sewing Floor)', linesCount: 8, lines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08'] },
-        ],
-      },
-    ];
+    return getDefaultFactoryUnits(companySlug);
   }
   try {
     const saved = tenantPreferences.getItem('cmms_settings_factory_units');
@@ -145,6 +199,10 @@ export function getFactoryUnitsFromSettings(): DynamicFactoryUnit[] {
             } else if (norm === 'unit2') {
               unitZones = [
                 { id: 'PEACOCK', name: 'PEACOCK (Main Sewing Floor)', linesCount: 8, lines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08'] },
+              ];
+            } else if (norm === 'texplus') {
+              unitZones = [
+                { id: 'PHENIX', name: 'PHENIX (Texplus Sewing Complex)', linesCount: 8, lines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08'] },
               ];
             } else if (item.name) {
               const clean = item.name.replace(/^Plant\s+Unit\s+\d+\s*[—–-]\s*/i, '').trim() || item.code;
@@ -171,36 +229,13 @@ export function getFactoryUnitsFromSettings(): DynamicFactoryUnit[] {
   } catch (err) {
     console.error('Failed to read factory units from settings', err);
   }
-  return [
-    {
-      id: 'UNIT - 1',
-      code: 'UNIT - 1',
-      name: 'UNIT - 1',
-      totalLines: 8,
-      campus: 'Nethaji Campus',
-      zones: [
-        { id: 'NETHAJI', name: 'NETHAJI (Main Sewing Complex)', linesCount: 8 },
-        { id: 'NETHAJI - Cutting Bay', name: 'NETHAJI - Cutting & Fusing Bay', linesCount: 4 },
-        { id: 'NETHAJI - Finishing', name: 'NETHAJI - Finishing & Packing', linesCount: 4 },
-      ],
-    },
-    {
-      id: 'UNIT-2',
-      code: 'UNIT-2',
-      name: 'UNIT-2',
-      totalLines: 10,
-      campus: 'Perundurai Campus',
-      zones: [
-        { id: 'PEACOCK', name: 'PEACOCK (Main Sewing Floor)', linesCount: 8, lines: ['Line 01', 'Line 02', 'Line 03', 'Line 04', 'Line 05', 'Line 06', 'Line 07', 'Line 08'] },
-      ],
-    },
-  ];
+  return getDefaultFactoryUnits(companySlug);
 }
 
 /**
  * Returns available zones for a given unit, dynamically linking settings data if custom unit or multi-zone
  */
-export function getZonesForUnit(unit?: string | null, companySlug?: string): FactoryZoneOption[] {
+export function getZonesForUnit(unit?: string | null, companySlug?: string | null): FactoryZoneOption[] {
   if (!unit) return FACTORY_UNIT_ZONES['UNIT - 1'];
   const norm = normalizeUnit(unit);
   let tenant = companySlug || '';
@@ -210,7 +245,7 @@ export function getZonesForUnit(unit?: string | null, companySlug?: string): Fac
 
 
   // Check if unit was registered in Settings with customized zones
-  const settingsUnits = getFactoryUnitsFromSettings();
+  const settingsUnits = getFactoryUnitsFromSettings(companySlug);
   const matched = settingsUnits.find(
     (u) => normalizeUnit(u.code) === norm || normalizeUnit(u.id) === norm
   );
@@ -231,6 +266,7 @@ export function getZonesForUnit(unit?: string | null, companySlug?: string): Fac
     });
   }
 
+  if (norm === 'texplus') return FACTORY_UNIT_ZONES['TEXPLUS'];
   if (norm === 'unit2') return FACTORY_UNIT_ZONES['UNIT-2'];
   if (norm === 'unit1') return FACTORY_UNIT_ZONES['UNIT - 1'];
   if (FACTORY_UNIT_ZONES[unit]) return FACTORY_UNIT_ZONES[unit];
@@ -312,6 +348,12 @@ export function getUnitBadgeInfo(unit?: string | null): { label: string; color: 
     return {
       label: 'Unit 03',
       color: 'bg-amber-50 text-amber-700 border-amber-200',
+    };
+  }
+  if (norm === 'texplus') {
+    return {
+      label: 'TEXPLUS',
+      color: 'bg-cyan-50 text-cyan-700 border-cyan-200',
     };
   }
   return {

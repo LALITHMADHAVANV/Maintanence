@@ -16,7 +16,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useNav } from '@/context/NavContext';
 import { useToast } from '@/context/ToastContext';
 import { canonicalCompanySlug } from '@/lib/companyIdentity';
-import { isTechnicalRole } from '@/lib/constants/roles';
+import { isTechnicalRole, normalizeRole } from '@/lib/constants/roles';
 import {
   getFactoryUnitsFromSettings,
   getZonesForUnit,
@@ -63,7 +63,7 @@ export default function BulkLineChangePage() {
   }, [companySlug]);
 
   const availableUnits = useMemo(() => {
-    const configured = getFactoryUnitsFromSettings().map((u) => u.code);
+    const configured = getFactoryUnitsFromSettings(companySlug).map((u) => u.code);
     const machineUnits = machines.map((m) => m.unit).filter((u): u is string => Boolean(u));
     const map = new Map<string, string>();
     [...configured, ...machineUnits].forEach((u) => {
@@ -72,7 +72,7 @@ export default function BulkLineChangePage() {
       if (key && !map.has(key)) map.set(key, u);
     });
     return Array.from(map.values());
-  }, [machines]);
+  }, [machines, companySlug]);
 
   const activeUnit = useMemo(() => {
     if (!canSwitchUnits && assignedUnit && !hasAllUnitsAccess(assignedUnit)) {
@@ -296,7 +296,13 @@ export default function BulkLineChangePage() {
   };
 
   const isUnitLocked = !canSwitchUnits && Boolean(assignedUnit) && !hasAllUnitsAccess(assignedUnit);
-  const roleLabel = isTechnicalRole(user?.role || role) ? 'Senior Supervisor' : 'Operations';
+  const normalizedActorRole = normalizeRole(user?.role || role);
+  const roleLabel =
+    normalizedActorRole === 'SENIOR_MECHANIC' || normalizedActorRole === 'SENIOR_ELECTRICIAN'
+      ? 'Senior Supervisor'
+      : isTechnicalRole(normalizedActorRole)
+        ? 'Technician'
+        : 'Operations';
 
   return (
     <div className="min-h-screen min-w-0 bg-[#f8fafc] text-slate-800 p-3 sm:p-6 space-y-5">

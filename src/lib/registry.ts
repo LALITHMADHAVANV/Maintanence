@@ -32,6 +32,13 @@ const INITIAL_COMPANIES: Array<Omit<CompanyRecord, '_id' | 'createdAt' | 'update
     databaseName: 'compliance_texplus',
     description: 'Texplus Industrial Sewing & Manufacturing Unit',
   },
+  {
+    slug: 'esstee',
+    name: 'Esstee',
+    active: true,
+    databaseName: 'compliance_esstee',
+    description: 'Esstee Garments & Plant Maintenance Operations (including Texplus Unit)',
+  },
 ];
 
 const COMPANIES_CACHE_KEY = 'registry:companies:all';
