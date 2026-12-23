@@ -152,6 +152,8 @@ export interface Machine {
   lastMovedAt?: string; // ISO date of last relocation
   lastMovedReason?: string;
   lastMovedBy?: string;
+  lastLayoutProofImage?: string;
+  lastLayoutProofName?: string;
   relocationHistory?: {
     fromLine: FloorLine;
     fromStation?: string;
@@ -162,6 +164,10 @@ export interface Machine {
     movedAt: string;
     movedBy?: string;
     reason?: string;
+    styleNo?: string;
+    ocnNo?: string;
+    layoutProofImage?: string;
+    layoutProofName?: string;
   }[];
 }
 
@@ -205,6 +211,10 @@ export interface AssetLogEntry {
   changedAt: string; // ISO timestamp
   notes?: string;
   shift?: string;
+  styleNo?: string;
+  ocnNo?: string;
+  layoutProofImage?: string;
+  layoutProofName?: string;
 }
 
 export type PartCategory =

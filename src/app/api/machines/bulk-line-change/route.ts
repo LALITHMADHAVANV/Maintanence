@@ -33,6 +33,13 @@ export async function PATCH(req: Request) {
     const remarks = typeof body?.remarks === 'string' ? body.remarks.trim().slice(0, 300) : '';
     const styleNo = typeof body?.styleNo === 'string' ? body.styleNo.trim().slice(0, 80) : '';
     const ocnNo = typeof body?.ocnNo === 'string' ? body.ocnNo.trim().slice(0, 80) : '';
+    const rawProofImage = typeof body?.layoutProofImage === 'string' ? body.layoutProofImage.trim() : '';
+    const layoutProofImage =
+      rawProofImage && rawProofImage.startsWith('data:image/') && rawProofImage.length <= 2_500_000
+        ? rawProofImage
+        : '';
+    const layoutProofName =
+      typeof body?.layoutProofName === 'string' ? body.layoutProofName.trim().slice(0, 120) : '';
     const combinedRemarks = [
       remarks,
       styleNo ? `Style No: ${styleNo}` : '',
@@ -50,6 +57,18 @@ export async function PATCH(req: Request) {
     }
     if (!remarks) {
       return NextResponse.json({ error: 'Remarks are required.' }, { status: 400 });
+    }
+    if (remarks === 'Layout Change' && !layoutProofImage) {
+      return NextResponse.json(
+        { error: 'A layout photo is required as proof when selecting Layout Change.' },
+        { status: 400 }
+      );
+    }
+    if (rawProofImage && !layoutProofImage) {
+      return NextResponse.json(
+        { error: 'Invalid or oversized layout proof image (max ~2 MB).' },
+        { status: 400 }
+      );
     }
 
     const actorAccount = await db.collection('users').findOne(
@@ -137,6 +156,7 @@ export async function PATCH(req: Request) {
         reason: combinedRemarks,
         ...(styleNo ? { styleNo } : {}),
         ...(ocnNo ? { ocnNo } : {}),
+        ...(layoutProofImage ? { layoutProofImage, layoutProofName } : {}),
       };
 
       machineOps.push({
@@ -154,6 +174,12 @@ export async function PATCH(req: Request) {
               lastMovedAt: movedAt,
               lastMovedBy: actorName,
               lastMovedReason: combinedRemarks,
+              ...(layoutProofImage
+                ? {
+                    lastLayoutProofImage: layoutProofImage,
+                    lastLayoutProofName: layoutProofName || 'layout-proof.jpg',
+                  }
+                : {}),
               updatedAt: movedAt,
               company: db.companyName,
               companySlug: db.tenant,
@@ -181,6 +207,7 @@ export async function PATCH(req: Request) {
         companySlug: db.tenant,
         ...(styleNo ? { styleNo } : {}),
         ...(ocnNo ? { ocnNo } : {}),
+        ...(layoutProofImage ? { layoutProofImage, layoutProofName } : {}),
         notes: `Bulk line change from ${oldLine} to ${normalized.currentLine} • Remarks: ${combinedRemarks}`,
       });
 

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   Building2,
+  Camera,
   CheckSquare,
   Filter,
   Layers,
@@ -11,6 +12,7 @@ import {
   Search,
   Square,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useNav } from '@/context/NavContext';
@@ -50,6 +52,9 @@ export default function BulkLineChangePage() {
   const [remarkOption, setRemarkOption] = useState<string>('');
   const [styleNo, setStyleNo] = useState('');
   const [ocnNo, setOcnNo] = useState('');
+  const [layoutProofImage, setLayoutProofImage] = useState<string>('');
+  const [layoutProofName, setLayoutProofName] = useState<string>('');
+  const [isReadingProof, setIsReadingProof] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const companySlug = canonicalCompanySlug(user?.companySlug) || 'sahana';
@@ -253,6 +258,57 @@ export default function BulkLineChangePage() {
     );
   };
 
+  const handleLayoutProofChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Select a valid image file (JPG, PNG, WebP).', 'warning');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('Photo size must be under 15 MB.', 'warning');
+      return;
+    }
+
+    setIsReadingProof(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.readAsDataURL(file);
+      });
+
+      const compressed = await new Promise<string>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 1200;
+          const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+
+      setLayoutProofImage(compressed);
+      setLayoutProofName(file.name);
+      showToast('Layout photo proof attached.', 'success');
+    } catch {
+      showToast('Failed to read layout photo.', 'error');
+    } finally {
+      setIsReadingProof(false);
+    }
+  };
+
   const handleApplyBulkLineChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (activeSelectedIds.length === 0) {
@@ -269,9 +325,14 @@ export default function BulkLineChangePage() {
       return;
     }
 
+    const isLayoutChange = finalRemarks === 'Layout Change';
+    if (isLayoutChange && !layoutProofImage) {
+      showToast('Please upload a layout photo for proof.', 'warning');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
-      const isLayoutChange = finalRemarks === 'Layout Change';
       const result = await bulkLineChangeMachines({
         machineIds: activeSelectedIds,
         targetLine: resolvedTargetLine,
@@ -279,12 +340,16 @@ export default function BulkLineChangePage() {
         remarks: finalRemarks,
         styleNo: isLayoutChange ? styleNo.trim() || undefined : undefined,
         ocnNo: isLayoutChange ? ocnNo.trim() || undefined : undefined,
+        layoutProofImage: isLayoutChange ? layoutProofImage : undefined,
+        layoutProofName: isLayoutChange ? layoutProofName || undefined : undefined,
       });
       showToast(result.message, 'success');
       setSelectedMachineIds([]);
       setRemarkOption('');
       setStyleNo('');
       setOcnNo('');
+      setLayoutProofImage('');
+      setLayoutProofName('');
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to apply bulk line change.',
@@ -628,6 +693,8 @@ export default function BulkLineChangePage() {
                 if (next !== 'Layout Change') {
                   setStyleNo('');
                   setOcnNo('');
+                  setLayoutProofImage('');
+                  setLayoutProofName('');
                 }
               }}
               required
@@ -644,7 +711,14 @@ export default function BulkLineChangePage() {
 
           <button
             type="submit"
-            disabled={isSubmitting || activeSelectedIds.length === 0 || !resolvedTargetLine || !remarkOption}
+            disabled={
+              isSubmitting ||
+              isReadingProof ||
+              activeSelectedIds.length === 0 ||
+              !resolvedTargetLine ||
+              !remarkOption ||
+              (remarkOption === 'Layout Change' && !layoutProofImage)
+            }
             className="flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             <ArrowRightLeft className="h-4 w-4" />
@@ -657,35 +731,86 @@ export default function BulkLineChangePage() {
         </div>
 
         {remarkOption === 'Layout Change' && (
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs">
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="space-y-1 text-xs">
+                <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
+                  Style No.
+                </span>
+                <input
+                  type="text"
+                  aria-label="Style No."
+                  value={styleNo}
+                  onChange={(e) => setStyleNo(e.target.value)}
+                  maxLength={80}
+                  placeholder="Type Style No. (e.g. ST-204)"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
+              <label className="space-y-1 text-xs">
+                <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
+                  OCN No.
+                </span>
+                <input
+                  type="text"
+                  aria-label="OCN No."
+                  value={ocnNo}
+                  onChange={(e) => setOcnNo(e.target.value)}
+                  maxLength={80}
+                  placeholder="Type OCN No. (e.g. OCN-108)"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
               <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
-                Style No.
+                Layout Photo (Proof) *
               </span>
-              <input
-                type="text"
-                aria-label="Style No."
-                value={styleNo}
-                onChange={(e) => setStyleNo(e.target.value)}
-                maxLength={80}
-                placeholder="Type Style No. (e.g. ST-204)"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </label>
-            <label className="space-y-1 text-xs">
-              <span className="block font-bold uppercase tracking-wider text-slate-700 text-[10px]">
-                OCN No.
-              </span>
-              <input
-                type="text"
-                aria-label="OCN No."
-                value={ocnNo}
-                onChange={(e) => setOcnNo(e.target.value)}
-                maxLength={80}
-                placeholder="Type OCN No. (e.g. OCN-108)"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </label>
+              {!layoutProofImage ? (
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-indigo-300 bg-white px-4 py-3 text-xs font-bold text-indigo-700 transition hover:bg-indigo-50/60">
+                  <Camera className="h-4 w-4 shrink-0" />
+                  <span>{isReadingProof ? 'Processing photo...' : 'Upload or Capture Layout Photo for Proof'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    aria-label="Upload layout photo for proof"
+                    onChange={handleLayoutProofChange}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white p-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={layoutProofImage}
+                      alt={layoutProofName || 'Layout proof'}
+                      className="h-12 w-12 rounded-lg border border-slate-200 object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-800">
+                        {layoutProofName || 'Layout Proof Photo'}
+                      </p>
+                      <p className="text-[11px] font-semibold text-emerald-700">
+                        Proof photo attached
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLayoutProofImage('');
+                      setLayoutProofName('');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                  >
+                    <X className="h-3 w-3" />
+                    <span>Remove</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </form>

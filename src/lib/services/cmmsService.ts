@@ -367,6 +367,8 @@ export async function bulkLineChangeMachines(input: {
   remarks: string;
   styleNo?: string;
   ocnNo?: string;
+  layoutProofImage?: string;
+  layoutProofName?: string;
 }): Promise<{ updatedCount: number; message: string }> {
   const res = await apiFetch('/api/machines/bulk-line-change', {
     method: 'PATCH',
