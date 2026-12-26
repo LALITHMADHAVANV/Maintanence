@@ -807,7 +807,6 @@ function AssetsPageContent() {
                   <th className="py-2 px-2 border-r border-slate-300">Machine Make</th>
                   <th className="py-2 px-2 border-r border-slate-300">M/C Model</th>
                   <th className="py-2 px-2 text-center border-r border-slate-300 w-14">Year</th>
-                  <th className="py-2 px-2 border-r border-slate-300">Location</th>
                   <th className="py-2 px-2 border-r border-slate-300 text-center">Zone</th>
                   <th className="py-2 px-2 text-center border-r border-slate-300 w-20">Status</th>
                   <th className="py-2 px-2 text-center w-32">Action</th>
@@ -816,7 +815,7 @@ function AssetsPageContent() {
               <tbody className="divide-y divide-slate-200">
                 {filteredItems.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="py-14 text-center bg-white">
+                    <td colSpan={10} className="py-14 text-center bg-white">
                       <div className="flex flex-col items-center justify-center max-w-sm mx-auto space-y-3">
                         <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                           <Boxes className="w-6 h-6" />
@@ -926,15 +925,7 @@ function AssetsPageContent() {
                         {item.year || '—'}
                       </td>
 
-                      {/* 8. Location */}
-                      <td className="py-1.5 px-2 border-r border-slate-200">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
-                          <MapPin className="w-3 h-3 text-slate-400" />
-                          {item.location || 'NETHAJI'}
-                        </span>
-                      </td>
-
-                      {/* 9. Zone */}
+                      {/* 8. Zone */}
                       <td className="py-1.5 px-2 border-r border-slate-200 text-center">
                         {item.zone ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">

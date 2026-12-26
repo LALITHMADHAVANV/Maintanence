@@ -1,8 +1,12 @@
-/** Sahana Unit 2 operates in the PEACOCK zone. Other tenants retain their own zones. */
+/** Preserve explicit uploaded zones (e.g. CAUVERY). Only default Sahana Unit 2 to PEACOCK when blank or legacy Zone 1–8. */
 export function resolveMachineZone(machine: { unit?: string; zone?: string; company?: string; companySlug?: string }, tenant?: string): string | undefined {
   const company = (tenant || machine.companySlug || machine.company || '').trim().toLowerCase();
   const unit = (machine.unit || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (company === 'sahana' && unit === 'unit2') return 'PEACOCK';
+  const rawZone = machine.zone?.trim();
+  if (company === 'sahana' && unit === 'unit2') {
+    if (rawZone && !/^zone\s*0?([1-8])$/i.test(rawZone)) return rawZone;
+    return 'PEACOCK';
+  }
   return machine.zone;
 }
 
