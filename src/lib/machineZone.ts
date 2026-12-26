@@ -1,10 +1,25 @@
-/** Return the machine's saved zone exactly as provided — never overwrite uploaded zones. */
+/**
+ * Return the machine's saved zone without forcing hardcoded names.
+ * If an older import overwrote `zone` to PEACOCK while `area` still holds the
+ * uploaded zone (e.g. CAUVERY), restore `area` so existing rows display correctly
+ * without requiring delete & re-upload.
+ */
 export function resolveMachineZone(
-  machine: { unit?: string; zone?: string; company?: string; companySlug?: string },
+  machine: { unit?: string; zone?: string; area?: string; company?: string; companySlug?: string },
   _tenant?: string
 ): string | undefined {
   void _tenant;
-  return machine.zone?.trim() || undefined;
+  const rawZone = machine.zone?.trim();
+  const rawArea = machine.area?.trim();
+  if (
+    rawZone?.toUpperCase() === 'PEACOCK' &&
+    rawArea &&
+    rawArea.toUpperCase() !== 'PEACOCK' &&
+    rawArea.toUpperCase() !== 'NETHAJI'
+  ) {
+    return rawArea;
+  }
+  return rawZone || rawArea || undefined;
 }
 
 /** Keep staff location fields exactly as provided without forcing hardcoded zone names. */
