@@ -3,9 +3,9 @@ import type { Machine, PartRequisition, SparePart } from '@/types/cmms';
 export const importDefinitions = {
   assets: {
     label: 'Assets', collection: 'machines', key: 'id',
-    columns: ['id', 'name', 'brand', 'model', 'category', 'type', 'unit', 'zone', 'currentLine', 'purchaseDate', 'cost', 'status'],
+    columns: ['id', 'name', 'brand', 'model', 'category', 'type', 'unit', 'zone', 'currentLine', 'purchaseDate', 'cost', 'status', 'serialNo'],
     required: ['id', 'brand', 'model', 'type', 'unit'],
-    example: ['ASSET-001', 'Sewing machine', 'Juki', 'DDL-8700', 'MACHINE', 'SNLS', 'UNIT - 1', 'NETHAJI', 'Line 01', '2026-01-01', '25000', 'ACTIVE'],
+    example: ['ASSET-001', 'Sewing machine', 'Juki', 'DDL-8700', 'MACHINE', 'SNLS', 'UNIT - 1', 'NETHAJI', 'Line 01', '2026-01-01', '25000', 'ACTIVE', ''],
   },
   parts: {
     label: 'Stock', collection: 'spare_parts', key: 'partId',
@@ -31,6 +31,13 @@ const stockHeaderAliases: Record<string, string> = {
   sno: 'sNo',
   sparename: 'name', sparesname: 'name', cost: 'unitCost', quantity: 'stock', qty: 'stock',
   vender: 'vendor', serialno: 'sNo', serialnumber: 'sNo', slno: 'sNo',
+};
+
+const assetHeaderAliases: Record<string, string> = {
+  assetid: 'id',
+  serialno: 'serialNo',
+  serialnumber: 'serialNo',
+  slno: 'serialNo',
 };
 
 export type ImportKind = keyof typeof importDefinitions;
@@ -72,8 +79,15 @@ export function parseImportCsv(text: string, kind: ImportKind): Record<string, s
   if (table.length > 2001) throw new ImportValidationError('Import up to 2,000 data rows at a time.');
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
   const definition = importDefinitions[kind];
-  const headers = table[0].map(value => (kind === 'parts' && Object.hasOwn(stockHeaderAliases, normalize(value)) ? stockHeaderAliases[normalize(value)] : undefined)
-    || definition.columns.find(column => normalize(column) === normalize(value)) || '');
+  const headers = table[0].map(value => {
+    const key = normalize(value);
+    const alias = kind === 'parts' && Object.hasOwn(stockHeaderAliases, key)
+      ? stockHeaderAliases[key]
+      : kind === 'assets' && Object.hasOwn(assetHeaderAliases, key)
+        ? assetHeaderAliases[key]
+        : undefined;
+    return alias || definition.columns.find(column => normalize(column) === key) || '';
+  });
   if (headers.some(header => !header)) throw new ImportValidationError('Unknown column found. Use the downloadable template headers.');
   if (new Set(headers).size !== headers.length) throw new ImportValidationError('The file contains duplicate column headers.');
   const simpleStock = kind === 'parts' && headers.includes('sNo');
@@ -138,6 +152,7 @@ export function buildImportRecords(kind: ImportKind, rows: Record<string, string
           }
         }
         records.push({ id, name: row.name || `${row.brand} ${row.model}`, brand: row.brand, model: row.model,
+          ...(row.serialNo ? { serialNo: row.serialNo } : {}),
           category: category as Machine['category'], type: row.type, typeName: row.type,
           unit: unitValue(row.unit), zone: row.zone || '', area: row.zone || '', currentLine: row.currentLine || 'Buffer Workshop',
           purchaseDate: row.purchaseDate || '', cost: numberValue(row, 'cost'),

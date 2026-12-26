@@ -41,11 +41,24 @@ export function ImportButton({ kind }: { kind: ImportKind }) {
     const version = ++requestVersion.current;
     setCsv(''); setPreview(null); setError(''); setResult('');
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.csv') || file.size > 2 * 1024 * 1024) {
-      setError('Choose a CSV UTF-8 file up to 2 MB.'); return;
+    const lowerName = file.name.toLowerCase();
+    const isCsv = lowerName.endsWith('.csv');
+    const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
+    if ((!isCsv && !isExcel) || file.size > 2 * 1024 * 1024) {
+      setError('Choose a CSV UTF-8 or Excel (.xlsx/.xls) file up to 2 MB.'); return;
     }
     try {
-      const text = await file.text();
+      let text = '';
+      if (isExcel) {
+        const buffer = await file.arrayBuffer();
+        const XLSX = await import('xlsx');
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) throw new Error('Empty workbook');
+        text = XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheet], { blankrows: false });
+      } else {
+        text = await file.text();
+      }
       if (version === requestVersion.current) setCsv(text);
     } catch { if (version === requestVersion.current) setError('The file could not be read. Choose it again.'); }
   };
@@ -85,15 +98,15 @@ export function ImportButton({ kind }: { kind: ImportKind }) {
               <h2 className="text-xl font-bold text-slate-900">Import {definition.label}</h2>
               <button type="button" autoFocus disabled={busy} onClick={close} aria-label="Close import" className="rounded-lg p-2 hover:bg-slate-100 disabled:opacity-50"><X className="h-5 w-5" /></button>
             </div>
-            <p className="mt-3 text-sm text-slate-600">Upload a CSV UTF-8 file with up to 2,000 rows. You can fill the template in Excel and save it as CSV UTF-8. Existing IDs are skipped.</p>
+            <p className="mt-3 text-sm text-slate-600">Upload an Excel (.xlsx/.xls) or CSV UTF-8 file with up to 2,000 rows. Existing IDs are skipped.</p>
             <p className="mt-2 text-xs text-slate-500">Required columns — {template.required.join(', ')}.</p>
             {kind === 'parts' && <p className="mt-2 text-sm text-slate-600">Vendor is optional (Vender is also accepted). Cost is the price per item; quantities use pcs by default. Keep the same S.No for the same spare on later imports. Existing stock quantities stay unchanged; provided vendor details can be updated.</p>}
             {kind === 'indents' && <p className="mt-2 text-sm text-slate-600">Use existing part IDs. For monthly indents, repeat the indent ID across its part rows. Request types are MONTHLY_INDENT, URGENT_NEED and CRITICAL_CEO.</p>}
             {kind === 'assets' && <p className="mt-2 text-sm text-slate-600">Use Unit 1 or Unit 2. Purchase dates use YYYY-MM-DD.</p>}
             <button type="button" onClick={downloadTemplate} className="my-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:underline"><Download className="h-4 w-4" /> Download template</button>
             <label className="block text-sm font-semibold text-slate-700">
-              CSV file
-              <input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => void selectFile(event.target.files?.[0])} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700" />
+              Excel or CSV file
+              <input type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" disabled={busy} onChange={event => void selectFile(event.target.files?.[0])} className="mt-2 block w-full rounded-xl border border-slate-300 p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700" />
             </label>
             {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
             {result && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{result}</p>}

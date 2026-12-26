@@ -120,6 +120,7 @@ export interface Machine {
   company?: string; // Company / Facility Name
   brand: string; // "Juki", "Featherlite", "Philips", "Almonard", "Eastman", "Godrej"
   model: string; // "DDL-8700-7", "Optima-360", "120W-LED"
+  serialNo?: string;
   category?: AssetCategory; // Defaults to 'MACHINE' if absent
   ownershipType?: 'OWNED' | 'LEASED';
   assetImageUrl?: string;
