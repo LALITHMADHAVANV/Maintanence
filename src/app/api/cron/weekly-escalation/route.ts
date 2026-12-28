@@ -42,32 +42,40 @@ async function runWeeklyEscalation(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const recipients = (process.env.WEEKLY_ESCALATION_RECIPIENTS || '')
+  const envRecipients = (process.env.WEEKLY_ESCALATION_RECIPIENTS || '')
     .split(',')
     .map((email) => email.trim())
     .filter(Boolean);
-  const ccRecipients = (process.env.WEEKLY_ESCALATION_CC || '')
+  const envCcRecipients = (process.env.WEEKLY_ESCALATION_CC || '')
     .split(',')
     .map((email) => email.trim())
     .filter(Boolean);
-
-  if (recipients.length === 0) {
-    return NextResponse.json(
-      { error: 'Configure WEEKLY_ESCALATION_RECIPIENTS (comma-separated emails) in server environment variables.' },
-      { status: 500 }
-    );
-  }
 
   const slugs = await resolveCompanySlugs();
-  const results: Array<{ company: string; ok: boolean; attachment?: string; error?: string; pushDispatched?: boolean }> = [];
+  const results: Array<{ company: string; ok: boolean; skipped?: boolean; attachment?: string; error?: string; pushDispatched?: boolean }> = [];
 
   for (const slug of slugs) {
     try {
       const { db, company } = await getCompanyDatabase(slug);
       const tenantDb = new TenantDb(db, company);
+      const config = await tenantDb.collection('settings').findOne({ key: 'email_escalation' });
+
+      if (config && config.enabled === false) {
+        results.push({ company: slug, ok: true, skipped: true });
+        continue;
+      }
+
+      const toList = Array.isArray(config?.to) && config.to.length > 0 ? config.to : envRecipients;
+      const ccList = Array.isArray(config?.cc) && config.cc.length > 0 ? config.cc : envCcRecipients;
+
+      if (toList.length === 0) {
+        results.push({ company: slug, ok: true, skipped: true, error: 'No recipients configured.' });
+        continue;
+      }
+
       const sent = await sendWeeklyEscalationReport(tenantDb, {
-        to: recipients,
-        cc: ccRecipients.length ? ccRecipients : undefined,
+        to: toList,
+        cc: ccList.length ? ccList : undefined,
       });
       results.push({
         company: slug,
@@ -85,7 +93,7 @@ async function runWeeklyEscalation(req: Request) {
   }
 
   const allOk = results.every((r) => r.ok);
-  return NextResponse.json({ success: allOk, recipientsCount: recipients.length, results }, { status: allOk ? 200 : 207 });
+  return NextResponse.json({ success: allOk, results }, { status: allOk ? 200 : 207 });
 }
 
 export async function GET(req: Request) {

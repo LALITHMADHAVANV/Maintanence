@@ -8,6 +8,7 @@ import { HelpDesk } from '@/components/settings/HelpDesk';
 import { UnitSettingsPanel } from '@/components/settings/UnitSettingsPanel';
 import { UserSettingsPanel } from '@/components/settings/UserSettingsPanel';
 import { UserNavigationSettings } from '@/components/settings/UserNavigationSettings';
+import { EmailEscalationSettingsPanel } from '@/components/settings/EmailEscalationSettingsPanel';
 import { PageLoadingIndicator } from '@/components/layout/PageLoadingIndicator';
 
 import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
@@ -120,7 +121,7 @@ export interface DepartmentItem {
 const INITIAL_DEPARTMENTS: DepartmentItem[] = [];
 
 
-export type SettingsTab = 'DEPARTMENTS' | 'UNITS' | 'USERS' | 'KPI' | 'TELEGRAM';
+export type SettingsTab = 'DEPARTMENTS' | 'UNITS' | 'USERS' | 'KPI' | 'TELEGRAM' | 'EMAIL';
 
 interface WorkerKpiData {
   id: string;
@@ -161,15 +162,23 @@ function SettingsContent() {
   const { user: currentUser, role: currentRole } = useAuth();
   const { showToast } = useToast();
   const isAdmin = currentRole === 'ADMIN' || currentUser?.role === 'ADMIN';
+  const isEsstee = String(currentUser?.companySlug || '').toLowerCase() === 'esstee';
 
   // Active Settings Tab
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     if (tabParam === 'USERS') return 'USERS';
     if (tabParam === 'UNITS') return 'UNITS';
     if (tabParam === 'KPI') return 'KPI';
+    if (tabParam === 'EMAIL') return 'EMAIL';
     if (tabParam === 'TELEGRAM') return 'TELEGRAM';
     return 'DEPARTMENTS';
   });
+
+  useEffect(() => {
+    if (isEsstee && activeTab === 'TELEGRAM') {
+      setActiveTab('EMAIL');
+    }
+  }, [isEsstee, activeTab]);
 
   // ─── Telegram Bot Alerts State ───
   const [serverTelegramConfig, setServerTelegramConfig] = useState<{
@@ -1380,7 +1389,14 @@ function SettingsContent() {
       ────────────────────────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
       <nav className="settings-reference-tabs" aria-label="Settings sections">
-        {([{ id: 'USERS', label: 'Users (' + users.length + ')' }, { id: 'DEPARTMENTS', label: 'Teams / Departments (' + departments.length + ')' }, { id: 'UNITS', label: 'Units (' + factoryUnits.length + ')' }, { id: 'KPI', label: 'Technician Scorecards' }, { id: 'TELEGRAM', label: 'Telegram Alerts' }] as { id: SettingsTab; label: string }[]).map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} className={activeTab === tab.id ? 'is-active' : ''} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
+        {([
+          { id: 'USERS', label: 'Users (' + users.length + ')' },
+          { id: 'DEPARTMENTS', label: 'Teams / Departments (' + departments.length + ')' },
+          { id: 'UNITS', label: 'Units (' + factoryUnits.length + ')' },
+          { id: 'KPI', label: 'Technician Scorecards' },
+          ...(isEsstee ? [] : [{ id: 'TELEGRAM' as SettingsTab, label: 'Telegram Alerts' }]),
+          { id: 'EMAIL', label: 'Email Escalations' },
+        ] as { id: SettingsTab; label: string }[]).map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} className={activeTab === tab.id ? 'is-active' : ''} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
       </nav>
       <div className="flex items-center gap-2 shrink-0">
         {activeTab === 'DEPARTMENTS' && <button type="button" onClick={() => setIsAddDeptModalOpen(true)} className="settings-primary">Add Department</button>}
@@ -1506,7 +1522,9 @@ function SettingsContent() {
       {/* ─────────────────────────────────────────────────────────────────────────
           TAB 5: TELEGRAM BROADCAST & UNIT 1 NOTIFICATIONS
       ────────────────────────────────────────────────────────────────────────── */}
-      {activeTab === 'TELEGRAM' && (
+      {activeTab === 'EMAIL' && <EmailEscalationSettingsPanel companyName={currentUser?.company} />}
+
+      {!isEsstee && activeTab === 'TELEGRAM' && (
         <div className="space-y-6">
           {/* Header Card */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
