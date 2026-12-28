@@ -247,7 +247,7 @@ export function buildWeeklyEscalationPdf(metrics: WeeklyEscalationMetrics): Buff
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
-    doc.text(`${metrics.companyName} — Breakdown Status History (${metrics.weekStart} to ${metrics.weekEnd}, IST)`, margin, pageHeight - 24);
+    doc.text(`${metrics.companyName} — Weekly Report (${metrics.weekStart} to ${metrics.weekEnd}, IST)`, margin, pageHeight - 24);
     doc.text(`Page ${i} of ${pages}`, pageWidth - margin - 48, pageHeight - 24);
   }
 
@@ -272,11 +272,11 @@ export async function sendWeeklyEscalationReport(
     weekEnd: options.weekEnd,
   });
   const pdfBuffer = buildWeeklyEscalationPdf(metrics);
-  const filename = `${metrics.companySlug}-weekly-escalation-${metrics.weekStart}-to-${metrics.weekEnd}.pdf`;
+  const filename = `${metrics.companySlug}-weekly-report-${metrics.weekStart}-to-${metrics.weekEnd}.pdf`;
 
-  const subject = `${metrics.companyName} — Weekly Escalation & Breakdown History (${metrics.weekStart} to ${metrics.weekEnd})`;
+  const subject = `${metrics.companyName} — Weekly Maintenance Report (${metrics.weekStart} to ${metrics.weekEnd})`;
   const text = [
-    `${metrics.companyName} — Weekly Maintenance Escalation (${metrics.weekStart} to ${metrics.weekEnd}, IST)`,
+    `${metrics.companyName} — Weekly Maintenance Report (${metrics.weekStart} to ${metrics.weekEnd}, IST)`,
     '',
     `Total Active Machines: ${metrics.activeMachines} / ${metrics.totalMachines}`,
     `Upcoming PPM Schedules (next 7d): ${metrics.upcomingPpmCount} (Overdue: ${metrics.overduePpmCount})`,
@@ -292,8 +292,8 @@ export async function sendWeeklyEscalationReport(
   const html = `
     <div style="font-family:Segoe UI,Arial,sans-serif;max-width:640px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a">
       <div style="background:#0f172a;color:#fff;padding:18px 22px;border-radius:12px">
-        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8">Maintenance Module • Weekly Escalation</div>
-        <h2 style="margin:6px 0 4px;font-size:19px">${escapeHtml(metrics.companyName)} — Weekly Summary &amp; Breakdown Report</h2>
+        <div style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8">Maintenance Module • Weekly Report</div>
+        <h2 style="margin:6px 0 4px;font-size:19px">${escapeHtml(metrics.companyName)} — Weekly Report</h2>
         <div style="font-size:12px;color:#cbd5e1">Week: ${escapeHtml(metrics.weekStart)} to ${escapeHtml(metrics.weekEnd)} (IST)</div>
       </div>
       <table style="width:100%;border-collapse:collapse;margin-top:16px;background:#fff;border:1px solid #cbd5e1;font-size:13px">
@@ -342,7 +342,7 @@ export async function sendWeeklyEscalationReport(
         excludeUserId: options.actorId,
       },
       {
-        title: `Weekly escalation report: ${metrics.companyName}`,
+        title: `Weekly report: ${metrics.companyName}`,
         body: `Active: ${metrics.activeMachines} · Idle: ${metrics.idleMachines} · PPM (7d): ${metrics.upcomingPpmCount} · Breakdowns (week): ${metrics.weeklyBreakdownLogs.length + metrics.weeklyBreakdownTickets.length}.`,
         data: {
           type: 'WEEKLY_ESCALATION_REPORT',

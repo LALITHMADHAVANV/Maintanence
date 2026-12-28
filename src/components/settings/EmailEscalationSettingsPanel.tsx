@@ -15,6 +15,7 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendingEscalation, setSendingEscalation] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [toList, setToList] = useState<string[]>([]);
   const [ccList, setCcList] = useState<string[]>([]);
@@ -39,7 +40,7 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
         }
       })
       .catch(() => {
-        if (active) showToast('Could not load email escalation settings', 'error');
+        if (active) showToast('Could not load weekly report settings', 'error');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -86,8 +87,8 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
       }
       setUpdatedAt(data.updatedAt || null);
       setUpdatedBy(data.updatedBy || null);
-      setStatusMessage({ type: 'success', text: 'Email escalation settings saved.' });
-      showToast('Email escalation settings saved', 'success');
+      setStatusMessage({ type: 'success', text: 'Weekly report settings saved.' });
+      showToast('Weekly report settings saved', 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to save email settings.';
       setStatusMessage({ type: 'error', text: msg });
@@ -116,9 +117,9 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
       }
       setStatusMessage({
         type: 'success',
-        text: `Weekly escalation email sent (${data.attachment}).`,
+        text: `Weekly report sent (${data.attachment}).`,
       });
-      showToast('Weekly escalation email sent', 'success');
+      showToast('Weekly report sent', 'success');
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Failed to send email.';
       setStatusMessage({ type: 'error', text: msg });
@@ -128,10 +129,41 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
     }
   };
 
+  const handleSendEscalationNow = async () => {
+    if (toList.length === 0) {
+      setStatusMessage({ type: 'error', text: 'Add at least one "To" email address before sending.' });
+      return;
+    }
+    setSendingEscalation(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch('/api/reports/escalation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: toList, cc: ccList.length ? ccList : undefined, force: false }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to send escalation report.');
+      }
+      const msg = data.skipped
+        ? 'No delayed/pending breakdowns or overdue PPMs right now — escalation mail skipped.'
+        : `Escalation report sent (${data.attachment}).`;
+      setStatusMessage({ type: 'success', text: msg });
+      showToast(msg, 'success');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Failed to send escalation report.';
+      setStatusMessage({ type: 'error', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setSendingEscalation(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
-        Loading email escalation settings...
+        Loading weekly report settings...
       </div>
     );
   }
@@ -146,7 +178,7 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
             </span>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                Email Escalations {companyName ? `— ${companyName}` : ''}
+                Weekly Reports {companyName ? `— ${companyName}` : ''}
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 Configure who receives the automatic weekly summary table and Breakdown Status History PDF.
@@ -300,23 +332,32 @@ export function EmailEscalationSettingsPanel({ companyName }: EmailEscalationSet
               ? `Last updated ${new Date(updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}${updatedBy ? ` by ${updatedBy}` : ''}`
               : 'Not saved yet.'}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSendEscalationNow}
+              disabled={sendingEscalation || sending || saving || toList.length === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {sendingEscalation ? 'Checking...' : 'Send Escalation Report'}
+            </button>
             <button
               type="button"
               onClick={handleSendNow}
-              disabled={sending || saving || toList.length === 0}
+              disabled={sending || sendingEscalation || saving || toList.length === 0}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              {sending ? 'Sending...' : 'Send Report Now'}
+              {sending ? 'Sending...' : 'Send Weekly Report'}
             </button>
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving || sending}
+              disabled={saving || sending || sendingEscalation}
               className="settings-primary disabled:opacity-50 cursor-pointer"
             >
-              {saving ? 'Saving...' : 'Save Email Settings'}
+              {saving ? 'Saving...' : 'Save Weekly Report Settings'}
             </button>
           </div>
         </div>

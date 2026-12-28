@@ -1395,7 +1395,7 @@ function SettingsContent() {
           { id: 'UNITS', label: 'Units (' + factoryUnits.length + ')' },
           { id: 'KPI', label: 'Technician Scorecards' },
           ...(isEsstee ? [] : [{ id: 'TELEGRAM' as SettingsTab, label: 'Telegram Alerts' }]),
-          { id: 'EMAIL', label: 'Email Escalations' },
+          { id: 'EMAIL', label: 'Weekly Reports' },
         ] as { id: SettingsTab; label: string }[]).map(tab => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} className={activeTab === tab.id ? 'is-active' : ''} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}
       </nav>
       <div className="flex items-center gap-2 shrink-0">
