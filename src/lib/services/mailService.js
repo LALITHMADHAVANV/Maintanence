@@ -56,8 +56,9 @@ function createTransporter() {
  * Sends an email through the configured SMTP service.
  * Attachments must be passed as in-memory content; filesystem paths are not accepted.
  */
-export async function sendMail({ to, subject, text, html, attachments }) {
+export async function sendMail({ to, cc, subject, text, html, attachments }) {
   const recipients = normalizeRecipients(to);
+  const ccRecipients = cc ? normalizeRecipients(cc) : [];
   const normalizedSubject = typeof subject === 'string' ? subject.trim() : '';
   const fromEmail = process.env.SMTP_FROM_EMAIL?.trim();
   const fromName = process.env.SMTP_FROM_NAME?.trim() || 'Maintenance Module';
@@ -76,6 +77,7 @@ export async function sendMail({ to, subject, text, html, attachments }) {
   const result = await transporter.sendMail({
     from: { name: fromName, address: fromEmail },
     to: recipients,
+    ...(ccRecipients.length ? { cc: ccRecipients } : {}),
     subject: normalizedSubject,
     ...(typeof text === 'string' ? { text } : {}),
     ...(typeof html === 'string' ? { html } : {}),
