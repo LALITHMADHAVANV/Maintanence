@@ -38,6 +38,9 @@ const assetHeaderAliases: Record<string, string> = {
   serialno: 'serialNo',
   serialnumber: 'serialNo',
   slno: 'serialNo',
+  year: 'purchaseDate',
+  purchaseyear: 'purchaseDate',
+  yearofpurchase: 'purchaseDate',
 };
 
 export type ImportKind = keyof typeof importDefinitions;
@@ -145,17 +148,26 @@ export function buildImportRecords(kind: ImportKind, rows: Record<string, string
         const category = row.category?.toUpperCase() || 'MACHINE';
         if (!['ACTIVE', 'IDLE', 'BUFFER', 'BREAKDOWN', 'UNDER_MAINTENANCE', 'SCRAP'].includes(status)) throw new ImportValidationError('Invalid asset status.');
         if (!['MACHINE', 'FURNITURE', 'TABLE', 'CHAIR', 'VEHICLE', 'UTILITY', 'LIGHT', 'FAN', 'APPLIANCE'].includes(category)) throw new ImportValidationError('Invalid asset category.');
-        if (row.purchaseDate) {
-          const date = new Date(row.purchaseDate);
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(row.purchaseDate) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== row.purchaseDate) {
-            throw new ImportValidationError('purchaseDate must be a valid YYYY-MM-DD date.');
+        let purchaseDate = row.purchaseDate || '';
+        if (purchaseDate) {
+          if (/^\d{4}$/.test(purchaseDate)) {
+            const year = Number(purchaseDate);
+            if (year < 1900 || year > 2100) {
+              throw new ImportValidationError('purchaseDate year must be between 1900 and 2100.');
+            }
+            purchaseDate = `${year}-01-01`;
+          } else {
+            const date = new Date(purchaseDate);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDate) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== purchaseDate) {
+              throw new ImportValidationError('purchaseDate must be a valid YYYY-MM-DD date or 4-digit year (YYYY).');
+            }
           }
         }
         records.push({ id, name: row.name || `${row.brand} ${row.model}`, brand: row.brand, model: row.model,
           ...(row.serialNo ? { serialNo: row.serialNo } : {}),
           category: category as Machine['category'], type: row.type, typeName: row.type,
           unit: unitValue(row.unit), zone: row.zone || '', area: row.zone || '', currentLine: row.currentLine || 'Buffer Workshop',
-          purchaseDate: row.purchaseDate || '', cost: numberValue(row, 'cost'),
+          purchaseDate, cost: numberValue(row, 'cost'),
           status: status as Machine['status'], totalDowntimeMinutes: 0 });
       } else if (kind === 'parts') {
         if (row.purchaseDate) {

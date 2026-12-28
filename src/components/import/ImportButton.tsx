@@ -102,7 +102,7 @@ export function ImportButton({ kind }: { kind: ImportKind }) {
             <p className="mt-2 text-xs text-slate-500">Required columns — {template.required.join(', ')}.</p>
             {kind === 'parts' && <p className="mt-2 text-sm text-slate-600">Vendor is optional (Vender is also accepted). Cost is the price per item; quantities use pcs by default. Keep the same S.No for the same spare on later imports. Existing stock quantities stay unchanged; provided vendor details can be updated.</p>}
             {kind === 'indents' && <p className="mt-2 text-sm text-slate-600">Use existing part IDs. For monthly indents, repeat the indent ID across its part rows. Request types are MONTHLY_INDENT, URGENT_NEED and CRITICAL_CEO.</p>}
-            {kind === 'assets' && <p className="mt-2 text-sm text-slate-600">Use Unit 1 or Unit 2. Purchase dates use YYYY-MM-DD.</p>}
+            {kind === 'assets' && <p className="mt-2 text-sm text-slate-600">Use Unit 1 or Unit 2. Purchase dates accept YYYY-MM-DD or a 4-digit year alone (YYYY, e.g. 2024 — also accepts a Year column).</p>}
             <button type="button" onClick={downloadTemplate} className="my-4 inline-flex items-center gap-2 text-sm font-semibold text-indigo-700 hover:underline"><Download className="h-4 w-4" /> Download template</button>
             <label className="block text-sm font-semibold text-slate-700">
               Excel or CSV file
