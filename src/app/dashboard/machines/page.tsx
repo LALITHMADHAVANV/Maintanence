@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { EditAssetModal } from '@/components/asset/EditAssetModal';
 import { ImportButton } from '@/components/import/ImportButton';
+import { AssetBulkEditSheet } from '@/components/asset/AssetBulkEditSheet';
 import { QRCodeSVG } from 'qrcode.react';
 import { Machine, MachineType, MotorType, FloorLine, MachineStatus, AssetCategory } from '@/types/cmms';
 import { subscribeMachines, createMachine } from '@/lib/services/cmmsService';
@@ -631,6 +632,7 @@ export default function MachinesPage() {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {canManageOperations(user?.role || role) && <ImportButton kind="assets" />}
+          {canManageOperations(user?.role || role) && <AssetBulkEditSheet machines={machines} />}
           <button
             type="button"
             onClick={() => setIsAssetPickerOpen(true)}
