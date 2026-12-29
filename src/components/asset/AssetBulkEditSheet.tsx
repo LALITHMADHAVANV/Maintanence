@@ -8,6 +8,7 @@ import {
   Save,
   Search,
   Sheet,
+  Trash2,
   X,
 } from 'lucide-react';
 import type { Machine } from '@/types/cmms';
@@ -97,6 +98,7 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
   const { showToast } = useToast();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState('');
   const [unitFilter, setUnitFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -333,8 +335,43 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
     }
   };
 
+  const handleDeleteFiltered = async () => {
+    if (filteredMachines.length === 0) return;
+    const count = filteredMachines.length;
+    const confirmText = window.prompt(
+      `This will permanently delete ${count} visible asset(s). Type DELETE to confirm:`
+    );
+    if (confirmText?.trim() !== 'DELETE') {
+      if (confirmText !== null) showToast('Deletion cancelled — type DELETE exactly to confirm.', 'error');
+      return;
+    }
+    setDeleting(true);
+    setErrorMsg('');
+    try {
+      const ids = filteredMachines.map((m) => m.id);
+      const res = await apiFetch('/api/machines/bulk-edit', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to delete assets.');
+      }
+      setEdits({});
+      await fetchMachinesOnce(true);
+      showToast(`Deleted ${data.deletedCount} asset(s). You can now upload the new Excel file.`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete assets.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const close = () => {
-    if (saving) return;
+    if (saving || deleting) return;
     setOpen(false);
     setErrorMsg('');
   };
@@ -380,6 +417,15 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
               </div>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving || deleting || filteredMachines.length === 0}
+                  onClick={() => void handleDeleteFiltered()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {deleting ? 'Deleting...' : `Delete Visible (${filteredMachines.length})`}
+                </button>
                 {editedRowCount > 0 && (
                   <span className="px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-bold">
                     {editedRowCount} row(s) edited
@@ -647,6 +693,15 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
                 )}
               </div>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving || deleting || filteredMachines.length === 0}
+                  onClick={() => void handleDeleteFiltered()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {deleting ? 'Deleting...' : `Delete Visible (${filteredMachines.length})`}
+                </button>
                 {editedRowCount > 0 && (
                   <button
                     type="button"

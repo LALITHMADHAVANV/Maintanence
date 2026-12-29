@@ -53,9 +53,52 @@ export function ImportButton({ kind }: { kind: ImportKind }) {
         const buffer = await file.arrayBuffer();
         const XLSX = await import('xlsx');
         const workbook = XLSX.read(buffer, { type: 'array' });
-        const firstSheet = workbook.SheetNames[0];
-        if (!firstSheet) throw new Error('Empty workbook');
-        text = XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheet], { blankrows: false });
+        if (!workbook.SheetNames.length) throw new Error('Empty workbook');
+
+        if (kind === 'assets') {
+          const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const mergedRows: Record<string, string>[] = [];
+          const outCols = ['id', 'name', 'brand', 'model', 'category', 'type', 'unit', 'zone', 'currentLine', 'purchaseDate', 'cost', 'status', 'serialNo'];
+
+          for (const sheetName of workbook.SheetNames) {
+            const sheet = workbook.Sheets[sheetName];
+            const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+            for (const raw of rawRows) {
+              const byNorm: Record<string, string> = {};
+              for (const [k, v] of Object.entries(raw)) {
+                byNorm[norm(k)] = String(v ?? '').trim();
+              }
+              // Prefer ASSET NO over sparse old ASSET ID; skip S.NO completely
+              const id = byNorm.assetno || byNorm.assetid || byNorm.id || '';
+              if (!id) continue;
+              mergedRows.push({
+                id,
+                name: byNorm.name || '',
+                brand: byNorm.brand || '',
+                model: byNorm.model || '',
+                category: byNorm.category || 'MACHINE',
+                type: byNorm.type || '',
+                unit: byNorm.unit || '',
+                zone: byNorm.zone || sheetName,
+                currentLine: byNorm.currentline || byNorm.line || '',
+                purchaseDate: byNorm.purchasedate || byNorm.purchaseyear || byNorm.year || byNorm.yearofpurchase || '',
+                cost: byNorm.cost || '0',
+                status: byNorm.status || 'ACTIVE',
+                serialNo: byNorm.serialno || byNorm.serialnumber || '',
+              });
+            }
+          }
+
+          if (!mergedRows.length) throw new Error('No asset rows found in workbook');
+          const escCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
+          text = [
+            outCols.map(escCsv).join(','),
+            ...mergedRows.map((row) => outCols.map((c) => escCsv(row[c] || '')).join(',')),
+          ].join('\r\n');
+        } else {
+          const firstSheet = workbook.SheetNames[0];
+          text = XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheet], { blankrows: false });
+        }
       } else {
         text = await file.text();
       }

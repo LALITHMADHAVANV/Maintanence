@@ -35,6 +35,7 @@ const stockHeaderAliases: Record<string, string> = {
 
 const assetHeaderAliases: Record<string, string> = {
   assetid: 'id',
+  assetno: 'id',
   serialno: 'serialNo',
   serialnumber: 'serialNo',
   slno: 'serialNo',
@@ -94,7 +95,11 @@ export function parseImportCsv(text: string, kind: ImportKind): Record<string, s
   if (headers.some(header => !header)) throw new ImportValidationError('Unknown column found. Use the downloadable template headers.');
   if (new Set(headers).size !== headers.length) throw new ImportValidationError('The file contains duplicate column headers.');
   const simpleStock = kind === 'parts' && headers.includes('sNo');
-  const requiredColumns = simpleStock ? ['sNo', 'name', 'machineType', 'unitCost', 'stock'] : definition.required;
+  const requiredColumns = simpleStock
+    ? ['sNo', 'name', 'machineType', 'unitCost', 'stock']
+    : kind === 'assets'
+      ? ['id', 'type', 'unit']
+      : definition.required;
   for (const required of requiredColumns) {
     if (!headers.includes(required)) throw new ImportValidationError(`Missing required column ${required}.`);
   }
@@ -163,7 +168,9 @@ export function buildImportRecords(kind: ImportKind, rows: Record<string, string
             }
           }
         }
-        records.push({ id, name: row.name || `${row.brand} ${row.model}`, brand: row.brand, model: row.model,
+        const brand = row.brand?.trim() || 'Not recorded';
+        const model = row.model?.trim() || '—';
+        records.push({ id, name: row.name || `${brand} ${model}`, brand, model,
           ...(row.serialNo ? { serialNo: row.serialNo } : {}),
           category: category as Machine['category'], type: row.type, typeName: row.type,
           unit: unitValue(row.unit), zone: row.zone || '', area: row.zone || '', currentLine: row.currentLine || 'Buffer Workshop',

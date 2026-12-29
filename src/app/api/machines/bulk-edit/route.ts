@@ -288,3 +288,42 @@ export async function PATCH(req: Request) {
     );
   }
 }
+
+export async function DELETE(req: Request) {
+  try {
+    const db = await getDatabase(req);
+    const role = normalizeRole(db.sessionUser?.role);
+    if (!canManageOperations(role)) {
+      throw new TenantError('Your role does not have permission to delete assets.', 403);
+    }
+
+    const body = await req.json().catch(() => null);
+    const ids: string[] = Array.isArray(body?.ids)
+      ? [...new Set<string>(body.ids.map((v: unknown) => String(v || '').trim()).filter(Boolean))]
+      : [];
+
+    if (ids.length === 0) {
+      return NextResponse.json({ error: 'Provide at least one Asset ID to delete.' }, { status: 400 });
+    }
+    if (ids.length > 2000) {
+      return NextResponse.json({ error: 'You can delete up to 2,000 assets at a time.' }, { status: 400 });
+    }
+
+    const result = await db.collection<Machine>('machines').deleteMany({ id: { $in: ids } });
+
+    return NextResponse.json({
+      success: true,
+      deletedCount: result.deletedCount,
+      company: db.companyName,
+    });
+  } catch (err: unknown) {
+    if (err instanceof TenantError) {
+      return NextResponse.json({ error: err.message }, { status: err.statusCode });
+    }
+    console.error('API /machines/bulk-edit DELETE error:', err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Failed to delete assets.' },
+      { status: 500 }
+    );
+  }
+}
