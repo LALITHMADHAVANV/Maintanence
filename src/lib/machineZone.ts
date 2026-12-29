@@ -30,14 +30,24 @@ export function normalizeStaffLocation<
   return profile;
 }
 
-/** Preserve machine location fields exactly as uploaded/entered. */
+/** Normalize AB-1..AB-8 lines into Line 1..Line 8 so zones align on L01..L08 columns. */
+export function normalizeLineLabel(rawLine?: string): string | undefined {
+  if (!rawLine) return rawLine;
+  const trimmed = rawLine.trim();
+  const abMatch = /^ab\s*-?\s*(\d+)$/i.exec(trimmed);
+  return abMatch ? `Line ${Number(abMatch[1])}` : trimmed;
+}
+
+/** Preserve machine location fields (normalizing AB-1..AB-8 to Line 1..Line 8). */
 export function normalizeMachineLocation<
   T extends { unit?: string; zone?: string; currentLine?: string; area?: string; location?: string; company?: string; companySlug?: string }
 >(machine: T, _tenant?: string): T {
   void _tenant;
   const zone = resolveMachineZone(machine);
+  const currentLine = machine.currentLine !== undefined ? normalizeLineLabel(machine.currentLine) : undefined;
   return {
     ...machine,
     ...(zone !== undefined ? { zone } : {}),
+    ...(currentLine !== undefined ? { currentLine } : {}),
   };
 }
