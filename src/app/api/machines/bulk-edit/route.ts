@@ -201,24 +201,78 @@ export async function PATCH(req: Request) {
       );
     }
 
-    const result = await db.collection<Machine>('machines').bulkWrite(operations, { ordered: false });
-
-    // Cascade Asset ID renames to linked history & request collections
-    for (const { oldId, newId } of renames) {
+    // Two-phase safe rename so overlapping renames (e.g. renumbering 1..N) never hit unique index conflicts
+    const cascadeRename = async (fromId: string, toId: string) => {
       await Promise.all([
-        db.collection('repair_tickets').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
-        db.collection('ppm_schedules').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
-        db.collection('asset_logs').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
-        db.collection('unit_relocation_requests').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
-        db.collection('part_requisitions').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
-        db.collection('part_requisitions').updateMany({ targetMachineId: oldId }, { $set: { targetMachineId: newId } }),
+        db.collection('repair_tickets').updateMany({ machineId: fromId }, { $set: { machineId: toId } }),
+        db.collection('ppm_schedules').updateMany({ machineId: fromId }, { $set: { machineId: toId } }),
+        db.collection('asset_logs').updateMany({ machineId: fromId }, { $set: { machineId: toId } }),
+        db.collection('unit_relocation_requests').updateMany({ machineId: fromId }, { $set: { machineId: toId } }),
+        db.collection('part_requisitions').updateMany({ machineId: fromId }, { $set: { machineId: toId } }),
+        db.collection('part_requisitions').updateMany({ targetMachineId: fromId }, { $set: { targetMachineId: toId } }),
       ]);
+    };
+
+    const renameIdMap = new Map<string, string>();
+    let matchedCount = 0;
+    let updatedCount = 0;
+
+    if (renames.length > 0) {
+      const stamp = Date.now().toString(36);
+      const tempEntries = renames.map((r, i) => ({
+        oldId: r.oldId,
+        tempId: `__tmp_${stamp}_${i}_${r.oldId}`,
+        newId: r.newId,
+      }));
+
+      for (const entry of tempEntries) {
+        renameIdMap.set(entry.oldId, entry.tempId);
+      }
+
+      // Phase 1: move renamed machines to temporary IDs
+      await db.collection<Machine>('machines').bulkWrite(
+        tempEntries.map((entry) => ({
+          updateOne: {
+            filter: { id: entry.oldId },
+            update: { $set: { id: entry.tempId } },
+          },
+        })),
+        { ordered: false }
+      );
+
+      // Phase 2: apply all updates using temp IDs (or original IDs for non-renamed rows)
+      const finalOps: AnyBulkWriteOperation<Machine>[] = operations.map((op) => {
+        if (!('updateOne' in op)) return op;
+        const oldFilterId = String((op.updateOne.filter as { id?: string }).id || '');
+        const tempId = renameIdMap.get(oldFilterId);
+        if (!tempId) return op;
+        return {
+          updateOne: {
+            filter: { id: tempId },
+            update: op.updateOne.update,
+          },
+        };
+      });
+
+      const result = await db.collection<Machine>('machines').bulkWrite(finalOps, { ordered: false });
+      matchedCount = result.matchedCount;
+      updatedCount = result.modifiedCount;
+
+      // Cascade oldId -> newId across related collections
+      for (const entry of tempEntries) {
+        await cascadeRename(entry.oldId, entry.tempId);
+        await cascadeRename(entry.tempId, entry.newId);
+      }
+    } else {
+      const result = await db.collection<Machine>('machines').bulkWrite(operations, { ordered: false });
+      matchedCount = result.matchedCount;
+      updatedCount = result.modifiedCount;
     }
 
     return NextResponse.json({
       success: true,
-      matched: result.matchedCount,
-      updated: result.modifiedCount,
+      matched: matchedCount,
+      updated: updatedCount,
       renamed: renames.length,
       savedRows: operations.length,
       errors,

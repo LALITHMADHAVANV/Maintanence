@@ -260,6 +260,23 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
     showToast(`Filled "${fillValue}" in ${filteredMachines.length} row(s)`, 'success');
   };
 
+  const handleNumberIdsSequential = () => {
+    if (filteredMachines.length === 0) return;
+    setEdits((prev) => {
+      const next = { ...prev };
+      filteredMachines.forEach((machine, idx) => {
+        const targetId = String(idx + 1);
+        const rowEdits = { ...(next[machine.id] || {}) };
+        if (targetId === machine.id) delete rowEdits.newId;
+        else rowEdits.newId = targetId;
+        if (Object.keys(rowEdits).length === 0) delete next[machine.id];
+        else next[machine.id] = rowEdits;
+      });
+      return next;
+    });
+    showToast(`Numbered Asset IDs 1 to ${filteredMachines.length}. Click Save Changes to apply.`, 'success');
+  };
+
   const handleRevertRow = (id: string) => {
     setEdits((prev) => {
       const next = { ...prev };
@@ -423,6 +440,15 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
                   <option value="UNDER_MAINTENANCE">UNDER_MAINTENANCE</option>
                   <option value="SCRAP">SCRAP</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={handleNumberIdsSequential}
+                  disabled={filteredMachines.length === 0}
+                  title="Set Asset IDs sequentially from 1 to total visible rows"
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1.5 text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  # IDs 1 → {filteredMachines.length}
+                </button>
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer ml-1">
                   <input
                     type="checkbox"
