@@ -19,6 +19,7 @@ interface AssetBulkEditSheetProps {
 }
 
 type EditableField =
+  | 'newId'
   | 'name'
   | 'brand'
   | 'model'
@@ -85,6 +86,7 @@ const COLUMNS: ColumnDef[] = [
 ];
 
 function getBaseValue(machine: Machine, field: EditableField): string {
+  if (field === 'newId') return machine.id;
   const rec = machine as unknown as Record<string, unknown>;
   const val = rec[field];
   if (field === 'cost') return val === undefined || val === null ? '0' : String(val);
@@ -109,10 +111,23 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
     if (open) dialogRef.current?.showModal();
   }, [open]);
 
-  const sortedMachines = useMemo(
-    () => [...machines].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
-    [machines]
-  );
+  const sortedMachines = useMemo(() => {
+    const parseSerial = (m: Machine): number | null => {
+      const rec = m as unknown as Record<string, unknown>;
+      const raw = rec.sNo ?? m.serialNo;
+      if (raw === undefined || raw === null || raw === '') return null;
+      const num = Number(String(raw).trim());
+      return Number.isFinite(num) ? num : null;
+    };
+    return [...machines].sort((a, b) => {
+      const sa = parseSerial(a);
+      const sb = parseSerial(b);
+      if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+      if (sa !== null && sb === null) return -1;
+      if (sa === null && sb !== null) return 1;
+      return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }, [machines]);
 
   const filteredMachines = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -189,12 +204,14 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
         if (!machine) return;
         const rowEdits = { ...(next[machine.id] || {}) };
         cols.forEach((cellVal, cOffset) => {
-          const colDef = COLUMNS[startColIdx + cOffset];
-          if (!colDef) return;
+          const targetColIdx = startColIdx + cOffset;
           const cleaned = cellVal.trim();
-          const base = getBaseValue(machine, colDef.key);
-          if (cleaned === base) delete rowEdits[colDef.key];
-          else rowEdits[colDef.key] = cleaned;
+          const fieldKey: EditableField | undefined =
+            targetColIdx === -1 ? 'newId' : COLUMNS[targetColIdx]?.key;
+          if (!fieldKey) return;
+          const base = getBaseValue(machine, fieldKey);
+          if (cleaned === base) delete rowEdits[fieldKey];
+          else rowEdits[fieldKey] = cleaned;
         });
         if (Object.keys(rowEdits).length === 0) delete next[machine.id];
         else next[machine.id] = rowEdits;
@@ -516,11 +533,20 @@ export function AssetBulkEditSheet({ machines }: AssetBulkEditSheetProps) {
                             {rowIdx + 1}
                           </td>
                           <td
-                            className={`sticky left-10 z-10 border border-slate-200 px-2.5 py-1 font-mono font-bold text-slate-800 whitespace-nowrap ${
-                              rowDirty ? 'bg-amber-100/80' : 'bg-white'
+                            className={`sticky left-10 z-10 border border-slate-200 p-0 font-mono font-bold whitespace-nowrap ${
+                              isCellDirty(machine, 'newId') ? 'bg-amber-100/90' : rowDirty ? 'bg-amber-50' : 'bg-white'
                             }`}
                           >
-                            {machine.id}
+                            <input
+                              type="text"
+                              data-cell={`${rowIdx}--1`}
+                              value={getCellValue(machine, 'newId')}
+                              onChange={(e) => setCellValue(machine, 'newId', e.target.value)}
+                              onPaste={(e) => handlePaste(e, rowIdx, -1)}
+                              onKeyDown={(e) => handleKeyDown(e, rowIdx, -1)}
+                              aria-label={`Asset ID for ${machine.id}`}
+                              className="w-full h-full px-2.5 py-1.5 font-mono text-xs font-bold text-slate-800 bg-transparent outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-emerald-500"
+                            />
                           </td>
                           {COLUMNS.map((col, colIdx) => {
                             const dirty = isCellDirty(machine, col.key);

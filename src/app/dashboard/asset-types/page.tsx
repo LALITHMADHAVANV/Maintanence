@@ -173,7 +173,20 @@ function AssetsPageContent() {
 
   // Convert machines into uniform table items matching company scope
   const allItems: AssetItem[] = useMemo(() => {
-    const sourceMachines = machines;
+    const parseSerial = (m: Machine): number | null => {
+      const raw = (m as any).sNo ?? m.serialNo;
+      if (raw === undefined || raw === null || raw === '') return null;
+      const num = Number(String(raw).trim());
+      return Number.isFinite(num) ? num : null;
+    };
+    const sourceMachines = [...machines].sort((a, b) => {
+      const sa = parseSerial(a);
+      const sb = parseSerial(b);
+      if (sa !== null && sb !== null && sa !== sb) return sa - sb;
+      if (sa !== null && sb === null) return -1;
+      if (sa === null && sb !== null) return 1;
+      return String(a.id || '').localeCompare(String(b.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+    });
     return sourceMachines.map((m, idx) => {
       const cat = mapToMainCategory(m.category);
       const catLabel =
@@ -185,7 +198,7 @@ function AssetsPageContent() {
           ? 'Electrical Utilities'
           : cat === 'APPLIANCE' ? 'Appliances' : 'Vehicles';
 
-      const sNo = (m as any).sNo || idx + 1;
+      const sNo = idx + 1;
       const mcNo = (m as any).mcNo || m.id;
       const rawType = (m as any).machineType || m.typeName || m.type || 'SNLS';
       const machineType = canonicalMachineType(rawType);
@@ -850,7 +863,7 @@ function AssetsPageContent() {
                     >
                       {/* 1. S.No */}
                       <td className="py-1.5 px-2 font-mono font-semibold text-slate-500 bg-slate-50/60 text-center border-r border-slate-200">
-                        {item.sNo || idx + 1}
+                        {idx + 1}
                       </td>
 
                       {/* 2. M/C No */}

@@ -68,7 +68,18 @@ export async function PATCH(req: Request) {
     const existingList = await db.collection<Machine>('machines').find({ id: { $in: ids } }).toArray();
     const existingMap = new Map(existingList.map((m) => [m.id, m]));
 
+    // Validate any requested Asset ID renames up front to avoid collisions
+    const requestedNewIds = rows
+      .map((r) => String(r?.updates?.newId ?? '').trim())
+      .filter(Boolean);
+    const conflictingDocs = requestedNewIds.length
+      ? await db.collection<Machine>('machines').find({ id: { $in: requestedNewIds } }).project({ id: 1 }).toArray()
+      : [];
+    const existingTargetIdSet = new Set(conflictingDocs.map((d) => d.id));
+    const claimedNewIds = new Set<string>();
+
     const operations: AnyBulkWriteOperation<Machine>[] = [];
+    const renames: Array<{ oldId: string; newId: string }> = [];
     const errors: string[] = [];
 
     for (const row of rows) {
@@ -81,6 +92,29 @@ export async function PATCH(req: Request) {
       }
 
       const safeUpdates: Record<string, unknown> = {};
+      let targetNewId: string | null = null;
+
+      if (Object.hasOwn(row.updates, 'newId')) {
+        const rawNewId = String(row.updates.newId ?? '').trim();
+        if (!rawNewId) {
+          errors.push(`${id}: New Asset ID cannot be empty.`);
+          continue;
+        }
+        if (rawNewId.length > 150) {
+          errors.push(`${id}: New Asset ID must be 150 characters or fewer.`);
+          continue;
+        }
+        if (rawNewId !== id) {
+          const alreadyInDb = existingTargetIdSet.has(rawNewId) && !existingMap.has(rawNewId);
+          if (alreadyInDb || claimedNewIds.has(rawNewId.toLowerCase())) {
+            errors.push(`${id}: Asset ID "${rawNewId}" already exists.`);
+            continue;
+          }
+          claimedNewIds.add(rawNewId.toLowerCase());
+          targetNewId = rawNewId;
+          safeUpdates.id = rawNewId;
+        }
+      }
 
       for (const field of EDITABLE_STRING_FIELDS) {
         if (Object.hasOwn(row.updates, field)) {
@@ -148,6 +182,10 @@ export async function PATCH(req: Request) {
       safeUpdates.company = db.companyName;
       safeUpdates.companySlug = db.tenant;
 
+      if (targetNewId) {
+        renames.push({ oldId: id, newId: targetNewId });
+      }
+
       operations.push({
         updateOne: {
           filter: { id },
@@ -165,10 +203,23 @@ export async function PATCH(req: Request) {
 
     const result = await db.collection<Machine>('machines').bulkWrite(operations, { ordered: false });
 
+    // Cascade Asset ID renames to linked history & request collections
+    for (const { oldId, newId } of renames) {
+      await Promise.all([
+        db.collection('repair_tickets').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
+        db.collection('ppm_schedules').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
+        db.collection('asset_logs').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
+        db.collection('unit_relocation_requests').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
+        db.collection('part_requisitions').updateMany({ machineId: oldId }, { $set: { machineId: newId } }),
+        db.collection('part_requisitions').updateMany({ targetMachineId: oldId }, { $set: { targetMachineId: newId } }),
+      ]);
+    }
+
     return NextResponse.json({
       success: true,
       matched: result.matchedCount,
       updated: result.modifiedCount,
+      renamed: renames.length,
       savedRows: operations.length,
       errors,
     });
