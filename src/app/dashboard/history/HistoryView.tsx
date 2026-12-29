@@ -455,7 +455,9 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
         } as any;
       });
 
-    return [...scopedInitialItems, ...extraLive];
+    return [...scopedInitialItems, ...extraLive].sort((a, b) =>
+      String(a.assetId || '').localeCompare(String(b.assetId || ''), undefined, { numeric: true, sensitivity: 'base' })
+    );
   }, [items, liveMachines, liveRepairs, livePpm, isAdmin, effectiveUnit, isTexplusUser]);
 
   // Prepared assets for bulk QR printing modal
