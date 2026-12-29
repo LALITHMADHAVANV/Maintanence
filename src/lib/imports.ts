@@ -170,10 +170,13 @@ export function buildImportRecords(kind: ImportKind, rows: Record<string, string
         }
         const brand = row.brand?.trim() || 'Not recorded';
         const model = row.model?.trim() || '—';
+        const rawLine = (row.currentLine || '').trim();
+        const abMatch = /^ab\s*-?\s*(\d+)$/i.exec(rawLine);
+        const currentLine = abMatch ? `Line ${Number(abMatch[1])}` : rawLine || 'Buffer Workshop';
         records.push({ id, name: row.name || `${brand} ${model}`, brand, model,
           ...(row.serialNo ? { serialNo: row.serialNo } : {}),
           category: category as Machine['category'], type: row.type, typeName: row.type,
-          unit: unitValue(row.unit), zone: row.zone || '', area: row.zone || '', currentLine: row.currentLine || 'Buffer Workshop',
+          unit: unitValue(row.unit), zone: row.zone || '', area: row.zone || '', currentLine,
           purchaseDate, cost: numberValue(row, 'cost'),
           status: status as Machine['status'], totalDowntimeMinutes: 0 });
       } else if (kind === 'parts') {
