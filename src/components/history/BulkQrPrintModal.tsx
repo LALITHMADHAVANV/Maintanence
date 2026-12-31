@@ -306,6 +306,12 @@ export function BulkQrPrintModal({
               level="H"
               bgColor="#ffffff"
               fgColor="#000000"
+              imageSettings={{
+                src: '/sahana-logo.jpg',
+                width: 28,
+                height: 21,
+                excavate: true,
+              }}
               className="w-24 h-24 sm:w-28 sm:h-28 print:w-[32mm] print:h-[32mm]"
             />
           </div>
@@ -346,18 +352,24 @@ export function BulkQrPrintModal({
               level="H"
               bgColor="#ffffff"
               fgColor="#000000"
+              imageSettings={{
+                src: '/sahana-logo.jpg',
+                width: 26,
+                height: 19,
+                excavate: true,
+              }}
               className="w-22 h-22 sm:w-24 sm:h-24 print:w-[28mm] print:h-[28mm]"
             />
           </div>
 
-          {/* Machine ID and serial number */}
+          {/* Serial number (primary) and Machine ID (secondary) */}
           <div className="mt-1.5 text-center w-full px-1">
             <div className="font-mono font-black text-xs sm:text-sm print:text-[9.5pt] text-slate-950 tracking-wider truncate">
-              {displayId}
+              {asset.serialNo?.trim() || displayId}
             </div>
-            {(asset.serialNo?.trim() || makeAndType) && (
+            {(asset.serialNo?.trim() ? displayId : makeAndType) && (
               <div className="font-mono text-[9px] print:text-[6.5pt] font-semibold text-slate-500 print:text-black truncate">
-                {asset.serialNo?.trim() || makeAndType}
+                {asset.serialNo?.trim() ? displayId : makeAndType}
               </div>
             )}
           </div>

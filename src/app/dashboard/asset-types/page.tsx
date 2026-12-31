@@ -1108,13 +1108,19 @@ function AssetsPageContent() {
               <QRCodeSVG
                 value={assetScanUrl(typeof window !== 'undefined' ? window.location.origin : '', assetForQr.id, user?.companySlug)}
                 size={192}
-                level="M"
+                level="H"
                 includeMargin
                 bgColor="#ffffff"
                 fgColor="#0f172a"
+                imageSettings={{
+                  src: '/sahana-logo.jpg',
+                  width: 46,
+                  height: 34,
+                  excavate: true,
+                }}
               />
-              <p className="mt-3 max-w-full truncate font-mono text-sm font-bold text-slate-800">{assetForQr.id}</p>
-              <p className="mt-1 font-mono text-xs font-medium text-slate-600">{assetForQr.serialNo || assetForQr.brand || 'Machine asset'}</p>
+              <p className="mt-3 max-w-full truncate font-mono text-sm font-bold text-slate-800">{assetForQr.serialNo?.trim() || assetForQr.id}</p>
+              <p className="mt-1 font-mono text-xs font-medium text-slate-600">{assetForQr.serialNo?.trim() ? assetForQr.id : (assetForQr.brand || 'Machine asset')}</p>
             </div>
             <button
               type="button"
