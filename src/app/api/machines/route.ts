@@ -16,7 +16,17 @@ export async function GET(req: Request) {
     const specificId = url.searchParams.get('id');
 
     if (specificId) {
-      const escapedId = specificId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      let decodedId = specificId;
+      try {
+        while (/%[0-9a-f]{2}/i.test(decodedId)) {
+          const next = decodeURIComponent(decodedId);
+          if (next === decodedId) break;
+          decodedId = next;
+        }
+      } catch {
+        decodedId = specificId;
+      }
+      const escapedId = decodedId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const single = await db.collection<Machine>('machines').findOne({
         id: { $regex: new RegExp(`^${escapedId}$`, 'i') },
       });

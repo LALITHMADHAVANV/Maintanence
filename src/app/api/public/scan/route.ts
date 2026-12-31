@@ -16,11 +16,25 @@ const assetLabel = {
   previousLine: 1, previousUnit: 1, lastMovedAt: 1,
 } as const;
 
+function decodeScanId(raw: string): string {
+  let decoded = raw;
+  try {
+    while (/%[0-9a-f]{2}/i.test(decoded)) {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    }
+  } catch {
+    return raw;
+  }
+  return decoded;
+}
+
 // QR visitors can read one asset's label details.
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const companySlug = params.get('company') || '';
-  const id = params.get('id') || '';
+  const id = decodeScanId(params.get('id') || '');
   if (!/^[a-z0-9_-]{1,80}$/i.test(companySlug) || !id || id.length > 200) {
     return NextResponse.json({ error: 'A company QR code and asset ID are required.' }, { status: 400 });
   }
@@ -83,7 +97,7 @@ export async function POST(request: Request) {
   }
   const params = new URL(request.url).searchParams;
   const companySlug = params.get('company') || '';
-  const id = params.get('id') || '';
+  const id = decodeScanId(params.get('id') || '');
   const input = await request.json().catch(() => null);
   if (!/^[a-z0-9_-]{1,80}$/i.test(companySlug) || !id || id.length > 200) {
     return NextResponse.json({ error: 'A company QR code and asset ID are required.' }, { status: 400 });

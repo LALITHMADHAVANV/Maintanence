@@ -66,7 +66,20 @@ function ScanContent({ companySlug }: { companySlug: string }) {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const machineId = typeof params?.id === 'string' ? params.id : '';
+  const rawParamId = typeof params?.id === 'string' ? params.id : '';
+  const machineId = useMemo(() => {
+    let decoded = rawParamId;
+    try {
+      while (/%[0-9a-f]{2}/i.test(decoded)) {
+        const next = decodeURIComponent(decoded);
+        if (next === decoded) break;
+        decoded = next;
+      }
+    } catch {
+      return rawParamId;
+    }
+    return decoded;
+  }, [rawParamId]);
   const tabParam = searchParams.get('tab')?.toLowerCase();
   const ppmIdParam = searchParams.get('ppmId')?.trim() || '';
   const initialTab: 'home' | 'report' | 'ppm' | 'relocate' =
