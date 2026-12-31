@@ -1114,7 +1114,7 @@ function AssetsPageContent() {
                 fgColor="#0f172a"
               />
               <p className="mt-3 max-w-full truncate font-mono text-sm font-bold text-slate-800">{assetForQr.id}</p>
-              <p className="mt-1 text-xs text-slate-500">{assetForQr.brand || 'Machine asset'}</p>
+              <p className="mt-1 font-mono text-xs font-medium text-slate-600">{assetForQr.serialNo || assetForQr.brand || 'Machine asset'}</p>
             </div>
             <button
               type="button"

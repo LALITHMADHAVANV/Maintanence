@@ -25,6 +25,7 @@ import { QRCodeSVG } from 'qrcode.react';
 export interface BulkQrAsset {
   id: string;
   mcNo?: string;
+  serialNo?: string;
   name: string;
   brand?: string;
   model?: string;
@@ -349,14 +350,14 @@ export function BulkQrPrintModal({
             />
           </div>
 
-          {/* Machine ID, make, and type */}
+          {/* Machine ID and serial number */}
           <div className="mt-1.5 text-center w-full px-1">
             <div className="font-mono font-black text-xs sm:text-sm print:text-[9.5pt] text-slate-950 tracking-wider truncate">
               {displayId}
             </div>
-            {makeAndType && (
-              <div className="text-[9px] print:text-[6.5pt] font-semibold text-slate-500 print:text-black">
-                {makeAndType}
+            {(asset.serialNo?.trim() || makeAndType) && (
+              <div className="font-mono text-[9px] print:text-[6.5pt] font-semibold text-slate-500 print:text-black truncate">
+                {asset.serialNo?.trim() || makeAndType}
               </div>
             )}
           </div>

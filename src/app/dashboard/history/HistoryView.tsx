@@ -466,6 +466,7 @@ function HistoryContent({ assetOnly }: { assetOnly: boolean }) {
     return allItems.map((item, idx) => ({
       id: item.assetId,
       mcNo: (item as any).mcNo || (item as any).serialNo || item.assetId,
+      serialNo: machinesById.get(item.assetId)?.serialNo || '',
       name: item.name,
       brand: item.brand,
       model: item.model,
